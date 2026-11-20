@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { ArchitecturalCanvas2D } from './ArchitecturalCanvas2D';
 import { SeatInspectorPanel } from './SeatInspectorPanel';
@@ -26,6 +27,18 @@ export const LibraryViewPage: React.FC = () => {
   } = useLibraryStore();
 
   const currentFloor = floors.find((f) => f.id === selectedFloorId) || floors[0];
+  const [searchParams] = useSearchParams();
+
+  useEffect(() => {
+    const seatParam = searchParams.get('seat');
+    if (seatParam) {
+      selectSeat(seatParam);
+    }
+    const floorParam = searchParams.get('floor');
+    if (floorParam) {
+      setSelectedFloorId(floorParam);
+    }
+  }, [searchParams, selectSeat, setSelectedFloorId]);
 
   // Retrieve current active architectural seat for inspector
   const activeArchitecturalSeat = React.useMemo<ArchitecturalSeat | null>(() => {
@@ -96,7 +109,7 @@ export const LibraryViewPage: React.FC = () => {
             <span>{currentFloor?.name}</span>
             {selectedFloorId === 'floor-1' && (
               <span className="text-[10px] font-mono bg-forest/10 text-forest px-1.5 py-0.5 rounded font-semibold border border-forest/20">
-                ACTIVE CAD GROUND TRUTH
+                ACTIVE FLOOR PLAN
               </span>
             )}
           </div>
@@ -195,7 +208,7 @@ export const LibraryViewPage: React.FC = () => {
                 </h3>
                 
                 <p className="text-xs text-surface-charcoal/60 mb-4 leading-relaxed">
-                  Detailed architectural survey vectors and CAD geometry for Level {currentFloor?.floorNumber} are currently being drafted. Ground Floor (L1) serves as the active single source of truth for Phase 2.0.
+                  Detailed architectural survey vectors and CAD geometry for Level {currentFloor?.floorNumber} are currently being drafted. Ground Floor (L1) serves as the active configured model.
                 </p>
 
                 <div className="bg-surface-grey rounded border border-surface-border p-3 mb-5 text-left text-xs space-y-1.5">
@@ -217,7 +230,7 @@ export const LibraryViewPage: React.FC = () => {
                   onClick={() => setSelectedFloorId('floor-1')}
                   className="w-full py-2 px-3 rounded bg-forest hover:bg-deep-forest text-white text-xs font-semibold shadow-xs flex items-center justify-center gap-2 transition-colors"
                 >
-                  <span>Switch to Ground Floor (L1 Ground Truth)</span>
+                  <span>Switch to Ground Floor (Active Floor Plan)</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>

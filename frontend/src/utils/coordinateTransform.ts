@@ -1,7 +1,7 @@
 /**
  * SILENTRA — Centralized Coordinate Transformation Utility
  * 
- * Architectural Ground Truth:
+ * Configured Coordinate System:
  * - World coordinate origin (0,0) is at the BOTTOM-LEFT corner of the floor.
  * - +X points horizontally to the right (East).
  * - +Y points vertically upwards (North).
@@ -102,6 +102,24 @@ export class CoordinateTransformer {
     const panY = (viewportHeight - floorRenderHeight) / 2;
 
     return { scale, panX, panY };
+  }
+
+  /**
+   * Compute transform centered at a specific scale (e.g. standard 15 px/m reference scale).
+   */
+  public computeCenteredTransform(
+    viewportWidth: number,
+    viewportHeight: number,
+    targetScale: number = 15.0
+  ): ViewportTransform {
+    if (viewportWidth <= 0 || viewportHeight <= 0) {
+      return { scale: targetScale, panX: 40, panY: 40 };
+    }
+    const floorRenderWidth = this.worldWidth * targetScale;
+    const floorRenderHeight = this.worldHeight * targetScale;
+    const panX = (viewportWidth - floorRenderWidth) / 2;
+    const panY = (viewportHeight - floorRenderHeight) / 2;
+    return { scale: targetScale, panX, panY };
   }
 
   /**

@@ -4,7 +4,7 @@
  * Metric Coordinate System:
  * - Origin (0,0) at BOTTOM-LEFT corner of the floor.
  * - Dimension: 36.0m (Width, X) × 24.0m (Length, Y).
- * - Single source of truth for 2D architectural CAD and 3D digital twin.
+ * - Configured spatial layout for 2D architectural CAD and 3D digital twin.
  */
 
 import { FloorPlanData } from '../types/spatial';
@@ -67,7 +67,7 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
   ],
 
   // ==============================================================================
-  // 3. ARCHITECTURAL ZONES
+  // 3. ARCHITECTURAL ZONES WITH DEDICATED HEADER POSITIONS
   // ==============================================================================
   zones: [
     {
@@ -84,6 +84,7 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
         { x: 0.3, y: 23.7 }
       ],
       isMonitoredByHardware: true,
+      headerPosition: { x: 10.3, y: 22.8 },
     },
     {
       id: 'zone-1b',
@@ -98,6 +99,7 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
         { x: 35.7, y: 13.2 },
         { x: 11.8, y: 13.2 }
       ],
+      headerPosition: { x: 23.5, y: 12.2 },
     },
     {
       id: 'zone-1c',
@@ -112,18 +114,19 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
         { x: 35.7, y: 23.7 },
         { x: 20.8, y: 23.7 }
       ],
+      headerPosition: { x: 28.25, y: 22.8 },
     },
   ],
 
   // ==============================================================================
-  // 4. FURNITURE & ARCHITECTURAL ELEMENTS
+  // 4. FURNITURE & ARCHITECTURAL ELEMENTS (STANDARDIZED METRIC SYMBOLS)
   // ==============================================================================
   furniture: [
-    // --- Concrete Structural Columns (0.6m × 0.6m) ---
-    { id: 'f-col-1', type: 'PILLAR', x: 11.7, y: 7.7, width: 0.6, length: 0.6, rotationDeg: 0, label: 'C1' },
-    { id: 'f-col-2', type: 'PILLAR', x: 23.7, y: 7.7, width: 0.6, length: 0.6, rotationDeg: 0, label: 'C2' },
-    { id: 'f-col-3', type: 'PILLAR', x: 11.7, y: 15.7, width: 0.6, length: 0.6, rotationDeg: 0, label: 'C3' },
-    { id: 'f-col-4', type: 'PILLAR', x: 23.7, y: 15.7, width: 0.6, length: 0.6, rotationDeg: 0, label: 'C4' },
+    // --- Concrete Structural Columns (0.60m × 0.60m) ---
+    { id: 'f-col-1', type: 'PILLAR', x: 11.7, y: 7.7, width: 0.60, length: 0.60, rotationDeg: 0, label: 'C1' },
+    { id: 'f-col-2', type: 'PILLAR', x: 23.7, y: 7.7, width: 0.60, length: 0.60, rotationDeg: 0, label: 'C2' },
+    { id: 'f-col-3', type: 'PILLAR', x: 11.7, y: 15.7, width: 0.60, length: 0.60, rotationDeg: 0, label: 'C3' },
+    { id: 'f-col-4', type: 'PILLAR', x: 23.7, y: 15.7, width: 0.60, length: 0.60, rotationDeg: 0, label: 'C4' },
 
     // --- Service / Circulation Counter ---
     {
@@ -142,87 +145,109 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
     {
       id: 'f-stack-1',
       type: 'BOOKSHELF',
-      x: 13.5,
-      y: 9.0,
+      x: 13.0,
+      y: 9.2,
       width: 8.5,
-      length: 0.65,
+      length: 0.70,
       rotationDeg: 0,
-      label: 'Stacks Range 1',
+      label: 'Range 01',
       callNumbers: '000 - 299 Computer Science & Philosophy',
-      shelfCount: 14
+      shelfCount: 8
     },
     {
       id: 'f-stack-2',
       type: 'BOOKSHELF',
-      x: 13.5,
+      x: 13.0,
       y: 6.2,
       width: 8.5,
-      length: 0.65,
+      length: 0.70,
       rotationDeg: 0,
-      label: 'Stacks Range 2',
+      label: 'Range 02',
       callNumbers: '300 - 599 Social Sciences & Pure Science',
-      shelfCount: 14
+      shelfCount: 8
     },
     {
       id: 'f-stack-3',
       type: 'BOOKSHELF',
-      x: 13.5,
-      y: 3.4,
+      x: 13.0,
+      y: 3.2,
       width: 8.5,
-      length: 0.65,
+      length: 0.70,
       rotationDeg: 0,
-      label: 'Stacks Range 3',
+      label: 'Range 03',
       callNumbers: '600 - 999 Technology, Arts & History',
-      shelfCount: 14
+      shelfCount: 8
     },
 
-    // --- Modular Reading Tables (Zone 1B) ---
+    // --- ZONE 1A: CARREL STUDY DESKS (Row 1, North-Facing, Y=20.4m) ---
+    { id: 'f-carrel-r1-1', type: 'CARREL_DESK', x: 2.45, y: 20.4, width: 1.10, length: 0.70, rotationDeg: 0, label: 'Desk 01' },
+    { id: 'f-carrel-r1-2', type: 'CARREL_DESK', x: 4.95, y: 20.4, width: 1.10, length: 0.70, rotationDeg: 0, label: 'Desk 02' },
+    { id: 'f-carrel-r1-3', type: 'CARREL_DESK', x: 7.45, y: 20.4, width: 1.10, length: 0.70, rotationDeg: 0, label: 'Desk 03' },
+    { id: 'f-carrel-r1-4', type: 'CARREL_DESK', x: 9.95, y: 20.4, width: 1.10, length: 0.70, rotationDeg: 0, label: 'Desk 04' },
+    { id: 'f-carrel-r1-5', type: 'CARREL_DESK', x: 12.45, y: 20.4, width: 1.10, length: 0.70, rotationDeg: 0, label: 'Desk 05' },
+    { id: 'f-carrel-r1-6', type: 'CARREL_DESK', x: 14.95, y: 20.4, width: 1.10, length: 0.70, rotationDeg: 0, label: 'Desk 06' },
+
+    // --- ZONE 1A: CARREL STUDY DESKS (Row 2, South-Facing, Y=15.1m) ---
+    { id: 'f-carrel-r2-1', type: 'CARREL_DESK', x: 2.45, y: 15.1, width: 1.10, length: 0.70, rotationDeg: 0, label: 'Desk 07' },
+    { id: 'f-carrel-r2-2', type: 'CARREL_DESK', x: 4.95, y: 15.1, width: 1.10, length: 0.70, rotationDeg: 0, label: 'Desk 08' },
+    { id: 'f-carrel-r2-3', type: 'CARREL_DESK', x: 7.45, y: 15.1, width: 1.10, length: 0.70, rotationDeg: 0, label: 'Desk 09' },
+    { id: 'f-carrel-r2-4', type: 'CARREL_DESK', x: 9.95, y: 15.1, width: 1.10, length: 0.70, rotationDeg: 0, label: 'Desk 10' },
+    { id: 'f-carrel-r2-5', type: 'CARREL_DESK', x: 12.45, y: 15.1, width: 1.10, length: 0.70, rotationDeg: 0, label: 'Desk 11' },
+    { id: 'f-carrel-r2-6', type: 'CARREL_DESK', x: 14.95, y: 15.1, width: 1.10, length: 0.70, rotationDeg: 0, label: 'Desk 12' },
+
+    // --- ZONE 1B: MODULAR READING TABLES (4 DESKS EACH) ---
     // Table 1 (Desks S013-S016)
     {
       id: 'f-table-1',
       type: 'STUDY_TABLE',
-      x: 25.5,
-      y: 8.4,
+      x: 25.4,
+      y: 7.8,
       width: 3.2,
       length: 1.2,
       rotationDeg: 0,
-      label: 'Reading Table T1',
+      label: 'Table T1',
       subLabel: '4 Desks'
     },
     // Table 2 (Desks S017-S020)
     {
       id: 'f-table-2',
       type: 'STUDY_TABLE',
-      x: 25.5,
-      y: 5.0,
+      x: 25.4,
+      y: 4.4,
       width: 3.2,
       length: 1.2,
       rotationDeg: 0,
-      label: 'Reading Table T2',
+      label: 'Table T2',
       subLabel: '4 Desks'
     },
 
-    // --- Group Pod Collaboration Conference Tables (Zone 1C) ---
+    // --- ZONE 1B: EAST WALL STUDY DESKS (Facing East) ---
+    { id: 'f-carrel-east-1', type: 'CARREL_DESK', x: 34.4, y: 8.95, width: 0.70, length: 1.10, rotationDeg: 0, label: 'Desk 21' },
+    { id: 'f-carrel-east-2', type: 'CARREL_DESK', x: 34.4, y: 6.95, width: 0.70, length: 1.10, rotationDeg: 0, label: 'Desk 22' },
+    { id: 'f-carrel-east-3', type: 'CARREL_DESK', x: 34.4, y: 4.95, width: 0.70, length: 1.10, rotationDeg: 0, label: 'Desk 23' },
+    { id: 'f-carrel-east-4', type: 'CARREL_DESK', x: 34.4, y: 2.95, width: 0.70, length: 1.10, rotationDeg: 0, label: 'Desk 24' },
+
+    // --- ZONE 1C: GROUP POD COLLABORATION TABLES ---
     {
       id: 'f-grp-table-1',
       type: 'MEETING_TABLE',
-      x: 22.5,
-      y: 17.0,
-      width: 3.5,
+      x: 22.2,
+      y: 16.5,
+      width: 3.6,
       length: 1.6,
       rotationDeg: 0,
-      label: 'Group Pod A Table',
+      label: 'Pod A Conference Table',
       subLabel: 'Team Station'
     },
     {
       id: 'f-grp-table-2',
       type: 'MEETING_TABLE',
-      x: 30.0,
-      y: 17.0,
-      width: 3.5,
+      x: 29.6,
+      y: 16.5,
+      width: 3.6,
       length: 1.6,
       rotationDeg: 0,
-      label: 'Group Pod B Table',
+      label: 'Pod B Conference Table',
       subLabel: 'Conference Station'
     },
   ],
@@ -245,7 +270,7 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
   ],
 
   // ==============================================================================
-  // 6. WALKING PATHS & CIRCULATION CORRIDORS
+  // 6. WALKING PATHS & CIRCULATION CORRIDORS (Realistic clearance)
   // ==============================================================================
   corridors: [
     {
@@ -269,7 +294,7 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
   ],
 
   // ==============================================================================
-  // 7. SEATS (ALL 24 GROUND FLOOR SEATS WITH UNIFIED METRIC COORDINATES)
+  // 7. SEATS (24 GROUND FLOOR SEATS WITH STANDARDIZED METRIC 0.55m × 0.55m SYMBOLS)
   // ==============================================================================
   seats: [
     // --- ZONE 1A: QUIET STUDY CARRELS ROW 1 (Facing North, Y=20.0m) ---
@@ -282,8 +307,8 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneName: 'Quiet Study Carrels',
       coordX: 3.0,
       coordY: 20.0,
-      widthMeters: 0.65,
-      heightMeters: 0.65,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 0,
       seatType: 'CARREL',
       hasPowerOutlet: true,
@@ -305,8 +330,8 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneName: 'Quiet Study Carrels',
       coordX: 5.5,
       coordY: 20.0,
-      widthMeters: 0.65,
-      heightMeters: 0.65,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 0,
       seatType: 'CARREL',
       hasPowerOutlet: true,
@@ -328,8 +353,8 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneName: 'Quiet Study Carrels',
       coordX: 8.0,
       coordY: 20.0,
-      widthMeters: 0.65,
-      heightMeters: 0.65,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 0,
       seatType: 'CARREL',
       hasPowerOutlet: true,
@@ -348,8 +373,8 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneName: 'Quiet Study Carrels',
       coordX: 10.5,
       coordY: 20.0,
-      widthMeters: 0.65,
-      heightMeters: 0.65,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 0,
       seatType: 'CARREL',
       hasPowerOutlet: true,
@@ -368,8 +393,8 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneName: 'Quiet Study Carrels',
       coordX: 13.0,
       coordY: 20.0,
-      widthMeters: 0.65,
-      heightMeters: 0.65,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 0,
       seatType: 'CARREL',
       hasPowerOutlet: false,
@@ -388,8 +413,8 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneName: 'Quiet Study Carrels',
       coordX: 15.5,
       coordY: 20.0,
-      widthMeters: 0.65,
-      heightMeters: 0.65,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 0,
       seatType: 'CARREL',
       hasPowerOutlet: true,
@@ -410,8 +435,8 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneName: 'Quiet Study Carrels',
       coordX: 3.0,
       coordY: 16.5,
-      widthMeters: 0.65,
-      heightMeters: 0.65,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 180,
       seatType: 'CARREL',
       hasPowerOutlet: true,
@@ -430,8 +455,8 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneName: 'Quiet Study Carrels',
       coordX: 5.5,
       coordY: 16.5,
-      widthMeters: 0.65,
-      heightMeters: 0.65,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 180,
       seatType: 'CARREL',
       hasPowerOutlet: true,
@@ -450,8 +475,8 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneName: 'Quiet Study Carrels',
       coordX: 8.0,
       coordY: 16.5,
-      widthMeters: 0.65,
-      heightMeters: 0.65,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 180,
       seatType: 'CARREL',
       hasPowerOutlet: true,
@@ -470,8 +495,8 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneName: 'Quiet Study Carrels',
       coordX: 10.5,
       coordY: 16.5,
-      widthMeters: 0.65,
-      heightMeters: 0.65,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 180,
       seatType: 'CARREL',
       hasPowerOutlet: true,
@@ -490,8 +515,8 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneName: 'Quiet Study Carrels',
       coordX: 13.0,
       coordY: 16.5,
-      widthMeters: 0.65,
-      heightMeters: 0.65,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 180,
       seatType: 'CARREL',
       hasPowerOutlet: false,
@@ -510,8 +535,8 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneName: 'Quiet Study Carrels',
       coordX: 15.5,
       coordY: 16.5,
-      widthMeters: 0.65,
-      heightMeters: 0.65,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 180,
       seatType: 'CARREL',
       hasPowerOutlet: true,
@@ -523,8 +548,8 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       lastStatusChange: 'Simulated baseline',
     },
 
-    // --- ZONE 1B: CENTRAL STACKS READING TABLE 1 (Y=8.4m, Table T1) ---
-    // North side of Table 1 (Facing South, Y=9.3m)
+    // --- ZONE 1B: CENTRAL STACKS READING TABLE 1 (Center Y=8.4m, Table T1) ---
+    // North side of Table 1 (Facing South into table, Y=9.4m)
     {
       id: 'seat-fl01-znb-s013',
       seatCode: 'FL01-ZNB-S013',
@@ -532,9 +557,9 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneId: 'zone-1b',
       zoneName: 'Central Stacks & Reference Desks',
       coordX: 26.2,
-      coordY: 9.3,
-      widthMeters: 0.60,
-      heightMeters: 0.60,
+      coordY: 9.4,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 180,
       seatType: 'DESK_CHAIR',
       hasPowerOutlet: true,
@@ -551,10 +576,10 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       floorId: 'floor-1',
       zoneId: 'zone-1b',
       zoneName: 'Central Stacks & Reference Desks',
-      coordX: 28.0,
-      coordY: 9.3,
-      widthMeters: 0.60,
-      heightMeters: 0.60,
+      coordX: 27.8,
+      coordY: 9.4,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 180,
       seatType: 'DESK_CHAIR',
       hasPowerOutlet: true,
@@ -565,7 +590,7 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       dataOrigin: 'DEMO',
       lastStatusChange: 'Simulated baseline',
     },
-    // South side of Table 1 (Facing North, Y=7.5m)
+    // South side of Table 1 (Facing North into table, Y=7.4m)
     {
       id: 'seat-fl01-znb-s015',
       seatCode: 'FL01-ZNB-S015',
@@ -573,9 +598,9 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneId: 'zone-1b',
       zoneName: 'Central Stacks & Reference Desks',
       coordX: 26.2,
-      coordY: 7.5,
-      widthMeters: 0.60,
-      heightMeters: 0.60,
+      coordY: 7.4,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 0,
       seatType: 'DESK_CHAIR',
       hasPowerOutlet: true,
@@ -592,10 +617,10 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       floorId: 'floor-1',
       zoneId: 'zone-1b',
       zoneName: 'Central Stacks & Reference Desks',
-      coordX: 28.0,
-      coordY: 7.5,
-      widthMeters: 0.60,
-      heightMeters: 0.60,
+      coordX: 27.8,
+      coordY: 7.4,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 0,
       seatType: 'DESK_CHAIR',
       hasPowerOutlet: true,
@@ -607,8 +632,8 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       lastStatusChange: 'Simulated baseline',
     },
 
-    // --- ZONE 1B: CENTRAL STACKS READING TABLE 2 (Y=5.0m, Table T2) ---
-    // North side of Table 2 (Facing South, Y=5.9m)
+    // --- ZONE 1B: CENTRAL STACKS READING TABLE 2 (Center Y=5.0m, Table T2) ---
+    // North side of Table 2 (Facing South into table, Y=6.0m)
     {
       id: 'seat-fl01-znb-s017',
       seatCode: 'FL01-ZNB-S017',
@@ -616,9 +641,9 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneId: 'zone-1b',
       zoneName: 'Central Stacks & Reference Desks',
       coordX: 26.2,
-      coordY: 5.9,
-      widthMeters: 0.60,
-      heightMeters: 0.60,
+      coordY: 6.0,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 180,
       seatType: 'DESK_CHAIR',
       hasPowerOutlet: false,
@@ -635,10 +660,10 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       floorId: 'floor-1',
       zoneId: 'zone-1b',
       zoneName: 'Central Stacks & Reference Desks',
-      coordX: 28.0,
-      coordY: 5.9,
-      widthMeters: 0.60,
-      heightMeters: 0.60,
+      coordX: 27.8,
+      coordY: 6.0,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 180,
       seatType: 'DESK_CHAIR',
       hasPowerOutlet: true,
@@ -649,7 +674,7 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       dataOrigin: 'DEMO',
       lastStatusChange: 'Simulated baseline',
     },
-    // South side of Table 2 (Facing North, Y=4.1m)
+    // South side of Table 2 (Facing North into table, Y=4.0m)
     {
       id: 'seat-fl01-znb-s019',
       seatCode: 'FL01-ZNB-S019',
@@ -657,9 +682,9 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       zoneId: 'zone-1b',
       zoneName: 'Central Stacks & Reference Desks',
       coordX: 26.2,
-      coordY: 4.1,
-      widthMeters: 0.60,
-      heightMeters: 0.60,
+      coordY: 4.0,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 0,
       seatType: 'DESK_CHAIR',
       hasPowerOutlet: true,
@@ -676,10 +701,10 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       floorId: 'floor-1',
       zoneId: 'zone-1b',
       zoneName: 'Central Stacks & Reference Desks',
-      coordX: 28.0,
-      coordY: 4.1,
-      widthMeters: 0.60,
-      heightMeters: 0.60,
+      coordX: 27.8,
+      coordY: 4.0,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
       rotationDeg: 0,
       seatType: 'DESK_CHAIR',
       hasPowerOutlet: true,
@@ -691,18 +716,18 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       lastStatusChange: 'Simulated baseline',
     },
 
-    // --- ZONE 1B: EAST WALL SINGLE STUDY DESKS (Facing West, X=34.0m) ---
+    // --- ZONE 1B: EAST WALL SINGLE STUDY DESKS (Facing East toward desks, X=33.8m) ---
     {
       id: 'seat-fl01-znb-s021',
       seatCode: 'FL01-ZNB-S021',
       floorId: 'floor-1',
       zoneId: 'zone-1b',
       zoneName: 'Central Stacks & Reference Desks',
-      coordX: 34.0,
+      coordX: 33.8,
       coordY: 9.5,
-      widthMeters: 0.60,
-      heightMeters: 0.60,
-      rotationDeg: 270,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
+      rotationDeg: 90,
       seatType: 'CARREL',
       hasPowerOutlet: true,
       status: 'AVAILABLE',
@@ -718,11 +743,11 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       floorId: 'floor-1',
       zoneId: 'zone-1b',
       zoneName: 'Central Stacks & Reference Desks',
-      coordX: 34.0,
+      coordX: 33.8,
       coordY: 7.5,
-      widthMeters: 0.60,
-      heightMeters: 0.60,
-      rotationDeg: 270,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
+      rotationDeg: 90,
       seatType: 'CARREL',
       hasPowerOutlet: true,
       status: 'AVAILABLE',
@@ -738,11 +763,11 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       floorId: 'floor-1',
       zoneId: 'zone-1b',
       zoneName: 'Central Stacks & Reference Desks',
-      coordX: 34.0,
+      coordX: 33.8,
       coordY: 5.5,
-      widthMeters: 0.60,
-      heightMeters: 0.60,
-      rotationDeg: 270,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
+      rotationDeg: 90,
       seatType: 'CARREL',
       hasPowerOutlet: true,
       status: 'OCCUPIED',
@@ -758,11 +783,11 @@ export const FLOOR_1_CAD_DATA: FloorPlanData = {
       floorId: 'floor-1',
       zoneId: 'zone-1b',
       zoneName: 'Central Stacks & Reference Desks',
-      coordX: 34.0,
+      coordX: 33.8,
       coordY: 3.5,
-      widthMeters: 0.60,
-      heightMeters: 0.60,
-      rotationDeg: 270,
+      widthMeters: 0.55,
+      heightMeters: 0.55,
+      rotationDeg: 90,
       seatType: 'CARREL',
       hasPowerOutlet: true,
       status: 'AVAILABLE',

@@ -65,6 +65,7 @@ export interface SpatialZone {
   noiseThresholdDb: number;
   description: string;
   isMonitoredByHardware?: boolean;
+  headerPosition?: { x: number; y: number }; // dedicated zone title header coordinates in meters
 }
 
 export interface EntranceGate {

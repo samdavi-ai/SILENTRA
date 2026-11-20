@@ -277,7 +277,7 @@ export const SeatInspectorPanel: React.FC<SeatInspectorPanelProps> = ({
       {/* 3. PANEL FOOTER */}
       <div className="p-3 border-t border-surface-border bg-surface-grey/30 flex items-center justify-between text-[11px] text-surface-charcoal/60">
         <span className="font-mono">SILENTRA CAD ENGINE</span>
-        <span className="font-semibold text-forest">v2.0 Metric Ground Truth</span>
+        <span className="font-semibold text-forest">v2.0 Configured Floor Plan</span>
       </div>
     </aside>
   );

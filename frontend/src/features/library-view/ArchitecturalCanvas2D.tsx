@@ -40,9 +40,17 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
 
   const activeSelectedSeatId = externalSelectedSeatId !== undefined ? externalSelectedSeatId : storeSelectedSeatId;
 
-  // Viewport transformation state
+  // Centralized coordinate transformer instance
+  const transformer = useMemo(() => {
+    return new CoordinateTransformer(
+      floorData.dimensions.widthMeters,
+      floorData.dimensions.lengthMeters
+    );
+  }, [floorData.dimensions.widthMeters, floorData.dimensions.lengthMeters]);
+
+  // Viewport transformation state: Initialized with verified standard 15.0 px/m reference scale
   const [transform, setTransform] = useState<ViewportTransform>({
-    scale: 26,
+    scale: 15.0,
     panX: 40,
     panY: 40,
   });
@@ -57,14 +65,6 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
   const [showGrid, setShowGrid] = useState(true);
   const [showDimensions, setShowDimensions] = useState(true);
   const [showZoneFills, setShowZoneFills] = useState(true);
-
-  // Centralized coordinate transformer instance
-  const transformer = useMemo(() => {
-    return new CoordinateTransformer(
-      floorData.dimensions.widthMeters,
-      floorData.dimensions.lengthMeters
-    );
-  }, [floorData.dimensions.widthMeters, floorData.dimensions.lengthMeters]);
 
   // Synchronize dynamic seat states from store with architectural CAD geometry
   const currentSeats = useMemo<ArchitecturalSeat[]>(() => {
@@ -82,27 +82,50 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
     });
   }, [floorData.seats, storeSeats]);
 
-  // Initial fit to screen when mounted or resized
+  // Center viewport at verified standard 15 px/m reference scale
+  const resetToStandardScale = useCallback(() => {
+    if (!containerRef.current) return;
+    const { clientWidth, clientHeight } = containerRef.current;
+    if (clientWidth <= 0 || clientHeight <= 0) return;
+    const centeredTransform = transformer.computeCenteredTransform(clientWidth, clientHeight, 15.0);
+    setTransform(centeredTransform);
+  }, [transformer]);
+
+  // Fit floor plan completely within available viewport container
   const fitToScreen = useCallback(() => {
     if (!containerRef.current) return;
     const { clientWidth, clientHeight } = containerRef.current;
     if (clientWidth <= 0 || clientHeight <= 0) return;
-    const fitTransform = transformer.computeFitTransform(clientWidth, clientHeight, 48);
+    const fitTransform = transformer.computeFitTransform(clientWidth, clientHeight, 36);
     setTransform(fitTransform);
   }, [transformer]);
 
+  // Initial centering on mount and window resize handling
   useEffect(() => {
-    fitToScreen();
-    const handleResize = () => fitToScreen();
+    resetToStandardScale();
+    const handleResize = () => {
+      if (!containerRef.current) return;
+      const { clientWidth, clientHeight } = containerRef.current;
+      if (clientWidth <= 0 || clientHeight <= 0) return;
+      setTransform((prev) => {
+        const floorW = floorData.dimensions.widthMeters * prev.scale;
+        const floorH = floorData.dimensions.lengthMeters * prev.scale;
+        return {
+          ...prev,
+          panX: (clientWidth - floorW) / 2,
+          panY: (clientHeight - floorH) / 2,
+        };
+      });
+    };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, [fitToScreen]);
+  }, [resetToStandardScale, floorData.dimensions.widthMeters, floorData.dimensions.lengthMeters]);
 
-  // Zoom handlers
+  // Zoom handlers centered on cursor or viewport center
   const handleZoom = useCallback((direction: 'in' | 'out', clientCenter?: { x: number; y: number }) => {
     setTransform((prev) => {
       const factor = direction === 'in' ? 1.25 : 0.8;
-      const nextScale = Math.min(Math.max(prev.scale * factor, 12), 85);
+      const nextScale = Math.min(Math.max(Number((prev.scale * factor).toFixed(1)), 10.0), 80.0);
       if (nextScale === prev.scale) return prev;
 
       if (!clientCenter && containerRef.current) {
@@ -121,10 +144,6 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
       return { ...prev, scale: nextScale };
     });
   }, [floorData.dimensions.lengthMeters]);
-
-  const handleResetView = useCallback(() => {
-    fitToScreen();
-  }, [fitToScreen]);
 
   // Mouse wheel handler for zoom centered on cursor
   const handleWheel = (e: React.WheelEvent) => {
@@ -190,7 +209,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
   // Seat interaction handlers
   const handleSeatClick = (seat: ArchitecturalSeat, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (hasDragged) return; // Prevent selection if user was panning
+    if (hasDragged) return;
 
     const targetId = activeSelectedSeatId === seat.id ? null : seat.id;
     if (onSeatSelect) {
@@ -237,7 +256,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
           strokeLinecap="square"
           strokeDasharray={strokeDash}
         />
-        {/* Subtle center line for architectural drafting */}
+        {/* Center line for exterior walls */}
         {wall.wallType === 'EXTERIOR' && strokeWidth > 5 && (
           <line
             x1={p1.x}
@@ -258,19 +277,15 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
   const renderDoor = (door: DoorOpening) => {
     const hinge = transformer.worldToScreen(door.x, door.y, transform);
     const doorPx = door.width * transform.scale;
-    
-    // Draw 90-degree swing arc
     const arcRadius = doorPx;
     const isDouble = door.isDoubleDoor;
 
     return (
       <g key={door.id} className="pointer-events-none opacity-85">
-        {/* Door Frame Marker */}
         <circle cx={hinge.x} cy={hinge.y} r={Math.max(2, 0.08 * transform.scale)} fill="#252B28" />
 
         {isDouble ? (
           <>
-            {/* Left Leaf & Arc */}
             <line
               x1={hinge.x - doorPx / 2}
               y1={hinge.y}
@@ -286,7 +301,6 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
               strokeWidth={1}
               strokeDasharray="2 2"
             />
-            {/* Right Leaf & Arc */}
             <line
               x1={hinge.x + doorPx / 2}
               y1={hinge.y}
@@ -305,7 +319,6 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
           </>
         ) : (
           <>
-            {/* Single Leaf */}
             <line
               x1={hinge.x}
               y1={hinge.y}
@@ -314,7 +327,6 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
               stroke="#475569"
               strokeWidth={1.5}
             />
-            {/* Swing Arc */}
             <path
               d={`M ${hinge.x + doorPx} ${hinge.y} A ${arcRadius} ${arcRadius} 0 0 0 ${hinge.x} ${hinge.y - arcRadius}`}
               fill="none"
@@ -328,7 +340,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
     );
   };
 
-  // Render spatial zone polygon and boundary
+  // Render spatial zone with dedicated header positioning (no overlap with furniture or seats)
   const renderZone = (zone: SpatialZone) => {
     if (zone.polygon.length < 3) return null;
 
@@ -339,20 +351,24 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
 
     let fillColor = 'rgba(36, 91, 69, 0.03)';
     let strokeColor = '#245B45';
+    let accentColor = '#245B45';
 
     if (zone.type === 'COLLABORATIVE') {
       fillColor = 'rgba(217, 164, 65, 0.04)';
       strokeColor = '#D9A441';
+      accentColor = '#D9A441';
     } else if (zone.type === 'GENERAL') {
       fillColor = 'rgba(37, 43, 40, 0.02)';
       strokeColor = '#94A3B8';
+      accentColor = '#475569';
     }
 
-    // Calculate zone centroid for label placement
+    // Use dedicated safe header position (or fallback to centroid if unspecified)
     const sumX = zone.polygon.reduce((acc, p) => acc + p.x, 0);
     const sumY = zone.polygon.reduce((acc, p) => acc + p.y, 0);
     const centroidWorld = { x: sumX / zone.polygon.length, y: sumY / zone.polygon.length };
-    const centroidScreen = transformer.worldToScreen(centroidWorld.x, centroidWorld.y, transform);
+    const headerWorld = zone.headerPosition || centroidWorld;
+    const headerScreen = transformer.worldToScreen(headerWorld.x, headerWorld.y, transform);
 
     return (
       <g key={zone.id} className="pointer-events-none">
@@ -367,126 +383,316 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
           />
         )}
         
-        {/* Architectural Zone Stamp */}
-        <g transform={`translate(${centroidScreen.x}, ${centroidScreen.y})`} opacity={0.65}>
+        {/* DEDICATED CAD ZONE HEADER TITLE BLOCK (Positioned cleanly away from furniture & seats) */}
+        <g transform={`translate(${headerScreen.x}, ${headerScreen.y})`}>
+          {/* Solid White Architectural Title Plaque */}
+          <rect
+            x={-105}
+            y={-14}
+            width={210}
+            height={28}
+            rx={3}
+            fill="#FFFFFF"
+            stroke="#DDE2DC"
+            strokeWidth={1}
+          />
+          {/* Left Accent Bar */}
+          <rect
+            x={-105}
+            y={-14}
+            width={4}
+            height={28}
+            rx={1}
+            fill={accentColor}
+          />
+          {/* Zone Code Tag */}
+          <rect
+            x={-95}
+            y={-9}
+            width={40}
+            height={18}
+            rx={2}
+            fill={accentColor}
+          />
           <text
-            x={0}
-            y={-12}
+            x={-75}
+            y={3}
             textAnchor="middle"
+            fill="#FFFFFF"
+            fontSize={9}
+            fontWeight="700"
+            fontFamily="Inter, monospace, sans-serif"
+          >
+            {zone.code}
+          </text>
+          {/* Zone Name Title */}
+          <text
+            x={-48}
+            y={-1}
+            textAnchor="start"
             fill="#252B28"
-            fontSize={Math.max(9, 0.45 * transform.scale)}
-            fontWeight="600"
-            letterSpacing="0.08em"
+            fontSize={9.5}
+            fontWeight="700"
             fontFamily="Inter, sans-serif"
+            letterSpacing="0.02em"
           >
             {zone.name.toUpperCase()}
           </text>
+          {/* Acoustic Limit Tag */}
           <text
-            x={0}
-            y={4}
-            textAnchor="middle"
+            x={-48}
+            y={8}
+            textAnchor="start"
             fill="#64748B"
-            fontSize={Math.max(7.5, 0.35 * transform.scale)}
-            fontWeight="500"
+            fontSize={7.5}
+            fontWeight="600"
             fontFamily="Inter, sans-serif"
           >
-            ZONE: {zone.code} · THRESHOLD &lt; {zone.noiseThresholdDb} dB
+            ACOUSTIC LIMIT &lt; {zone.noiseThresholdDb} dB
           </text>
         </g>
       </g>
     );
   };
 
-  // Render furniture: bookshelves, study tables, carrels, pillars, service counters
+  // Render refined architectural furniture symbols
   const renderFurniture = (item: FurnitureItem) => {
-    // anchor in world coordinates: x, y (meters)
     const sp = transformer.worldToScreen(item.x, item.y, transform);
     const wPx = item.width * transform.scale;
     const lPx = item.length * transform.scale;
 
     switch (item.type) {
       case 'BOOKSHELF': {
-        // Shelf lines inside
-        const shelfCount = item.shelfCount || 4;
-        const shelfSpacing = lPx / (shelfCount + 1);
+        const shelfBays = item.shelfCount || 8;
+        const baySpacing = wPx / shelfBays;
 
         return (
           <g key={item.id} className="pointer-events-none">
-            {/* Outer Shelf Casing */}
-            <rect
-              x={sp.x}
-              y={sp.y - lPx}
-              width={wPx}
-              height={lPx}
-              fill="#F8FAFC"
-              stroke="#64748B"
-              strokeWidth={1.25}
-              rx={1}
-            />
-            {/* Shelf Division Lines */}
-            {Array.from({ length: shelfCount }).map((_, i) => (
-              <line
-                key={i}
-                x1={sp.x}
-                y1={sp.y - lPx + (i + 1) * shelfSpacing}
-                x2={sp.x + wPx}
-                y2={sp.y - lPx + (i + 1) * shelfSpacing}
-                stroke="#CBD5E1"
-                strokeWidth={0.75}
-              />
-            ))}
-            {/* Stack Label / Call Number */}
-            {transform.scale >= 18 && item.callNumbers && (
-              <text
-                x={sp.x + wPx / 2}
-                y={sp.y - lPx / 2 + 3}
-                textAnchor="middle"
-                fill="#475569"
-                fontSize={Math.max(7, 0.28 * transform.scale)}
-                fontFamily="Inter, sans-serif"
-                fontWeight="500"
-                className="select-none"
-              >
-                {item.callNumbers}
-              </text>
-            )}
-          </g>
-        );
-      }
-
-      case 'STUDY_TABLE':
-      case 'MEETING_TABLE': {
-        return (
-          <g key={item.id} className="pointer-events-none">
-            {/* Table Surface */}
+            {/* Outer Bookshelf Casing */}
             <rect
               x={sp.x}
               y={sp.y - lPx}
               width={wPx}
               height={lPx}
               fill="#FFFFFF"
-              stroke="#94A3B8"
-              strokeWidth={1.2}
+              stroke="#475569"
+              strokeWidth={1.25}
+              rx={1}
+            />
+            {/* End Panel Caps */}
+            <rect
+              x={sp.x}
+              y={sp.y - lPx}
+              width={Math.max(2, 0.10 * transform.scale)}
+              height={lPx}
+              fill="#475569"
+            />
+            <rect
+              x={sp.x + wPx - Math.max(2, 0.10 * transform.scale)}
+              y={sp.y - lPx}
+              width={Math.max(2, 0.10 * transform.scale)}
+              height={lPx}
+              fill="#475569"
+            />
+            {/* Central Longitudinal Divider Spine */}
+            <line
+              x1={sp.x}
+              y1={sp.y - lPx / 2}
+              x2={sp.x + wPx}
+              y2={sp.y - lPx / 2}
+              stroke="#64748B"
+              strokeWidth={1}
+            />
+            {/* Transverse Bay Shelving Dividers */}
+            {Array.from({ length: shelfBays - 1 }).map((_, i) => (
+              <line
+                key={i}
+                x1={sp.x + (i + 1) * baySpacing}
+                y1={sp.y - lPx}
+                x2={sp.x + (i + 1) * baySpacing}
+                y2={sp.y}
+                stroke="#CBD5E1"
+                strokeWidth={0.75}
+              />
+            ))}
+            {/* Stack Range Call Number Label with White Backing Pill */}
+            {transform.scale >= 13 && (
+              <g transform={`translate(${sp.x + wPx / 2}, ${sp.y - lPx / 2})`}>
+                <rect
+                  x={-75}
+                  y={-7}
+                  width={150}
+                  height={14}
+                  rx={2}
+                  fill="#FFFFFF"
+                  stroke="#CBD5E1"
+                  strokeWidth={0.5}
+                />
+                <text
+                  x={0}
+                  y={3}
+                  textAnchor="middle"
+                  fill="#1E293B"
+                  fontSize={Math.max(7.5, Math.min(9.5, 0.3 * transform.scale))}
+                  fontFamily="Inter, sans-serif"
+                  fontWeight="600"
+                  className="select-none"
+                >
+                  {item.label} · {item.callNumbers}
+                </text>
+              </g>
+            )}
+          </g>
+        );
+      }
+
+      case 'STUDY_TABLE': {
+        return (
+          <g key={item.id} className="pointer-events-none">
+            {/* Outer Table Surface */}
+            <rect
+              x={sp.x}
+              y={sp.y - lPx}
+              width={wPx}
+              height={lPx}
+              fill="#FFFFFF"
+              stroke="#64748B"
+              strokeWidth={1.25}
               rx={2}
             />
-            {/* Center Cable Channel / Power Grommet line */}
+            {/* Inset Chamfer Line */}
+            <rect
+              x={sp.x + 3}
+              y={sp.y - lPx + 3}
+              width={wPx - 6}
+              height={lPx - 6}
+              fill="none"
+              stroke="#E2E8F0"
+              strokeWidth={0.75}
+            />
+            {/* Center Cable Channel Divider */}
             <line
               x1={sp.x + 4}
               y1={sp.y - lPx / 2}
               x2={sp.x + wPx - 4}
               y2={sp.y - lPx / 2}
-              stroke="#E2E8F0"
-              strokeWidth={1}
-              strokeDasharray="3 2"
+              stroke="#94A3B8"
+              strokeWidth={1.5}
+              strokeDasharray="4 2"
             />
-            {/* Table ID Label */}
-            {transform.scale >= 22 && item.label && (
+            {/* Transverse Desk Separator */}
+            <line
+              x1={sp.x + wPx / 2}
+              y1={sp.y - lPx}
+              x2={sp.x + wPx / 2}
+              y2={sp.y}
+              stroke="#CBD5E1"
+              strokeWidth={0.75}
+            />
+            {/* Table ID Label with White Backing Pill */}
+            {transform.scale >= 14 && (
+              <g transform={`translate(${sp.x + wPx / 2}, ${sp.y - lPx / 2})`}>
+                <rect
+                  x={-28}
+                  y={-6}
+                  width={56}
+                  height={12}
+                  rx={2}
+                  fill="#FFFFFF"
+                  stroke="#CBD5E1"
+                  strokeWidth={0.5}
+                />
+                <text
+                  x={0}
+                  y={3}
+                  textAnchor="middle"
+                  fill="#64748B"
+                  fontSize={Math.max(7, Math.min(8.5, 0.28 * transform.scale))}
+                  fontFamily="Inter, monospace, sans-serif"
+                  fontWeight="600"
+                >
+                  {item.label}
+                </text>
+              </g>
+            )}
+          </g>
+        );
+      }
+
+      case 'CARREL_DESK': {
+        const center = { x: sp.x + wPx / 2, y: sp.y - lPx / 2 };
+        return (
+          <g 
+            key={item.id} 
+            className="pointer-events-none"
+            transform={`translate(${center.x}, ${center.y}) rotate(${item.rotationDeg})`}
+          >
+            {/* Desk Surface */}
+            <rect
+              x={-wPx / 2}
+              y={-lPx / 2}
+              width={wPx}
+              height={lPx}
+              fill="#FAFAF7"
+              stroke="#94A3B8"
+              strokeWidth={1}
+              rx={1}
+            />
+            {/* 3-Sided Privacy Barrier Baffle: Left, Back, Right (Front Opening Faces Chair) */}
+            <path
+              d={`M ${-wPx / 2} ${lPx / 2} L ${-wPx / 2} ${-lPx / 2} L ${wPx / 2} ${-lPx / 2} L ${wPx / 2} ${lPx / 2}`}
+              fill="none"
+              stroke="#245B45"
+              strokeWidth={2}
+              strokeLinecap="round"
+            />
+            {/* Corner Power Grommet */}
+            <circle
+              cx={wPx / 2 - 4}
+              cy={-lPx / 2 + 4}
+              r={Math.max(2, 0.08 * transform.scale)}
+              fill="#E2E8F0"
+              stroke="#245B45"
+              strokeWidth={0.75}
+            />
+          </g>
+        );
+      }
+
+      case 'MEETING_TABLE': {
+        return (
+          <g key={item.id} className="pointer-events-none">
+            {/* Meeting Table Surface */}
+            <rect
+              x={sp.x}
+              y={sp.y - lPx}
+              width={wPx}
+              height={lPx}
+              fill="#F8FAFC"
+              stroke="#475569"
+              strokeWidth={1.5}
+              rx={4}
+            />
+            {/* Center Multimedia Panel */}
+            <rect
+              x={sp.x + wPx / 2 - 14}
+              y={sp.y - lPx / 2 - 5}
+              width={28}
+              height={10}
+              rx={1}
+              fill="#EDEFE9"
+              stroke="#94A3B8"
+              strokeWidth={0.75}
+            />
+            {/* Table Label */}
+            {transform.scale >= 14 && (
               <text
                 x={sp.x + wPx / 2}
-                y={sp.y - lPx / 2 + 3}
+                y={sp.y - lPx / 2 - 9}
                 textAnchor="middle"
-                fill="#94A3B8"
-                fontSize={Math.max(6.5, 0.25 * transform.scale)}
+                fill="#475569"
+                fontSize={Math.max(7.5, Math.min(9.5, 0.3 * transform.scale))}
+                fontWeight="600"
                 fontFamily="Inter, sans-serif"
               >
                 {item.label}
@@ -496,37 +702,9 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
         );
       }
 
-      case 'CARREL_DESK': {
-        return (
-          <g key={item.id} className="pointer-events-none">
-            {/* Carrel Privacy Partition Frame */}
-            <rect
-              x={sp.x}
-              y={sp.y - lPx}
-              width={wPx}
-              height={lPx}
-              fill="#FAFAF7"
-              stroke="#64748B"
-              strokeWidth={1.25}
-              rx={1}
-            />
-            {/* Acoustic Partition Divider line */}
-            <line
-              x1={sp.x}
-              y1={sp.y - lPx}
-              x2={sp.x + wPx}
-              y2={sp.y - lPx}
-              stroke="#245B45"
-              strokeWidth={1.75}
-            />
-          </g>
-        );
-      }
-
       case 'PILLAR': {
         return (
           <g key={item.id} className="pointer-events-none">
-            {/* Reinforced Concrete Structural Pillar */}
             <rect
               x={sp.x}
               y={sp.y - lPx}
@@ -536,7 +714,6 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
               stroke="#1E293B"
               strokeWidth={1.2}
             />
-            {/* Diagonal Cross Hatching */}
             <line
               x1={sp.x}
               y1={sp.y - lPx}
@@ -553,6 +730,19 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
               stroke="#64748B"
               strokeWidth={0.75}
             />
+            {transform.scale >= 15 && (
+              <text
+                x={sp.x + wPx / 2}
+                y={sp.y - lPx / 2 + 3}
+                textAnchor="middle"
+                fill="#FFFFFF"
+                fontSize={7.5}
+                fontWeight="700"
+                fontFamily="Inter, monospace, sans-serif"
+              >
+                {item.label}
+              </text>
+            )}
           </g>
         );
       }
@@ -565,18 +755,28 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
               y={sp.y - lPx}
               width={wPx}
               height={lPx}
-              fill="#EDEFE9"
+              fill="#F1F3F0"
               stroke="#475569"
               strokeWidth={1.5}
-              rx={3}
+              rx={2}
+            />
+            {/* Front Transaction Ledge Overhang */}
+            <line
+              x1={sp.x}
+              y1={sp.y - 0.35 * transform.scale}
+              x2={sp.x + wPx}
+              y2={sp.y - 0.35 * transform.scale}
+              stroke="#64748B"
+              strokeWidth={1}
+              strokeDasharray="4 2"
             />
             <text
               x={sp.x + wPx / 2}
               y={sp.y - lPx / 2 + 4}
               textAnchor="middle"
               fill="#252B28"
-              fontSize={Math.max(8, 0.35 * transform.scale)}
-              fontWeight="600"
+              fontSize={Math.max(8, Math.min(10.5, 0.35 * transform.scale))}
+              fontWeight="700"
               fontFamily="Inter, sans-serif"
             >
               {item.label || 'CIRCULATION DESK'}
@@ -590,149 +790,178 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
     }
   };
 
-  // Render individual seat with architectural chair geometry, status, and selection highlight
+  // Render standardized architectural seat symbols (0.55m × 0.55m) with upright labels
   const renderSeat = (seat: ArchitecturalSeat) => {
     const center = transformer.worldToScreen(seat.coordX, seat.coordY, transform);
     const isSelected = activeSelectedSeatId === seat.id;
     const isHovered = hoveredSeat?.id === seat.id;
     const isHardware = seat.isMonitoredByHardware;
 
-    // Chair size in pixels
-    const widthPx = Math.max(14, seat.widthMeters * transform.scale);
-    const heightPx = Math.max(14, seat.heightMeters * transform.scale);
+    // Standardized chair size in pixels (0.55m × 0.55m)
+    const widthPx = Math.max(12, seat.widthMeters * transform.scale);
+    const heightPx = Math.max(12, seat.heightMeters * transform.scale);
     const halfW = widthPx / 2;
     const halfH = heightPx / 2;
 
-    // Color definitions based strictly on approved palette
-    let fillColor = '#39966A'; // Available
+    // Strict color palette mapping
+    let fillColor = '#39966A'; // Available Green
     let strokeColor = '#245B45';
     let textColor = '#FFFFFF';
 
     if (seat.status === 'OCCUPIED') {
-      fillColor = '#D95757'; // Occupied
-      strokeColor = '#B91C1C';
+      fillColor = '#D95757'; // Occupied Red
+      strokeColor = '#991B1B';
+      textColor = '#FFFFFF';
     } else if (seat.status === 'UNKNOWN') {
-      fillColor = '#929B96'; // Unknown / Disconnected
+      fillColor = '#929B96'; // Unknown / Disconnected Neutral Grey
       strokeColor = '#64748B';
+      textColor = '#1E293B';
     }
+
+    // Short identifier string e.g. "S01", "S02"
+    const seatShortCode = `S${seat.seatCode.slice(-2)}`;
 
     return (
       <g
         key={seat.id}
-        transform={`translate(${center.x}, ${center.y}) rotate(${seat.rotationDeg})`}
+        transform={`translate(${center.x}, ${center.y})`}
         onClick={(e) => handleSeatClick(seat, e)}
         onMouseEnter={() => setHoveredSeat(seat)}
         onMouseLeave={() => setHoveredSeat(null)}
         className="cursor-pointer transition-transform duration-75 group"
       >
-        {/* 1. SEAT SELECTION RETICLE / HIGHLIGHT */}
-        {isSelected && (
-          <g className="animate-pulse">
-            {/* Forest green outer selection boundary */}
+        {/* Rotated Chair Geometry */}
+        <g transform={`rotate(${seat.rotationDeg})`}>
+          {/* 1. DISTINCT SELECTED-SEAT CAD RETICLE & OUTLINE */}
+          {isSelected && (
+            <g>
+              {/* Restrained Forest Green Outer Selection Ring */}
+              <rect
+                x={-halfW - 5}
+                y={-halfH - 5}
+                width={widthPx + 10}
+                height={heightPx + 10}
+                fill="none"
+                stroke="#245B45"
+                strokeWidth={2}
+                rx={3}
+                strokeDasharray="4 2"
+              />
+              {/* Precision CAD Corner Crosshair Ticks */}
+              <path
+                d={`
+                  M ${-halfW - 8} ${-halfH - 4} L ${-halfW - 8} ${-halfH - 8} L ${-halfW - 4} ${-halfH - 8}
+                  M ${halfW + 8} ${-halfH - 4} L ${halfW + 8} ${-halfH - 8} L ${halfW + 4} ${-halfH - 8}
+                  M ${-halfW - 8} ${halfH + 4} L ${-halfW - 8} ${halfH + 8} L ${-halfW - 4} ${halfH + 8}
+                  M ${halfW + 8} ${halfH + 4} L ${halfW + 8} ${halfH + 8} L ${halfW + 4} ${halfH + 8}
+                `}
+                fill="none"
+                stroke="#245B45"
+                strokeWidth={1.5}
+              />
+            </g>
+          )}
+
+          {/* 2. HOVER HALO */}
+          {isHovered && !isSelected && (
             <rect
-              x={-halfW - 5}
-              y={-halfH - 5}
-              width={widthPx + 10}
-              height={heightPx + 10}
-              fill="none"
-              stroke="#245B45"
-              strokeWidth={2}
-              rx={3}
-              strokeDasharray="4 2"
-            />
-            {/* CAD Corner crosshair ticks */}
-            <path
-              d={`
-                M ${-halfW - 8} ${-halfH - 5} L ${-halfW - 8} ${-halfH - 8} L ${-halfW - 5} ${-halfH - 8}
-                M ${halfW + 8} ${-halfH - 5} L ${halfW + 8} ${-halfH - 8} L ${halfW + 5} ${-halfH - 8}
-                M ${-halfW - 8} ${halfH + 5} L ${-halfW - 8} ${halfH + 8} L ${-halfW - 5} ${halfH + 8}
-                M ${halfW + 8} ${halfH + 5} L ${halfW + 8} ${halfH + 8} L ${halfW + 5} ${halfH + 8}
-              `}
+              x={-halfW - 3}
+              y={-halfH - 3}
+              width={widthPx + 6}
+              height={heightPx + 6}
               fill="none"
               stroke="#245B45"
               strokeWidth={1.5}
+              strokeOpacity={0.6}
+              rx={2}
             />
-          </g>
-        )}
+          )}
 
-        {/* 2. HOVER HALO */}
-        {isHovered && !isSelected && (
+          {/* 3. STANDARDIZED 2D CAD ARCHITECTURAL CHAIR SYMBOL */}
+          {/* Chair Cushion */}
           <rect
-            x={-halfW - 3}
-            y={-halfH - 3}
-            width={widthPx + 6}
-            height={heightPx + 6}
-            fill="none"
-            stroke="#245B45"
-            strokeWidth={1.5}
-            strokeOpacity={0.6}
+            x={-halfW}
+            y={-halfH}
+            width={widthPx}
+            height={heightPx}
+            fill={fillColor}
+            stroke={strokeColor}
+            strokeWidth={1.25}
             rx={2}
           />
-        )}
 
-        {/* 3. ARCHITECTURAL CHAIR / CARREL SEAT BODY */}
-        {/* Seat Cushion */}
-        <rect
-          x={-halfW}
-          y={-halfH}
-          width={widthPx}
-          height={heightPx}
-          fill={fillColor}
-          stroke={strokeColor}
-          strokeWidth={1.25}
-          rx={2}
-          className="shadow-xs"
-        />
+          {/* Drafting Hatch Lines for UNKNOWN State */}
+          {seat.status === 'UNKNOWN' && (
+            <g opacity={0.35}>
+              <line x1={-halfW + 2} y1={-halfH + 2} x2={halfW - 2} y2={halfH - 2} stroke="#1E293B" strokeWidth={1} />
+              <line x1={-halfW + 2} y1={halfH - 2} x2={halfW - 2} y2={-halfH + 2} stroke="#1E293B" strokeWidth={1} />
+            </g>
+          )}
 
-        {/* Architectural Chair Backrest (Top edge represents chair back) */}
-        <path
-          d={`M ${-halfW + 2} ${-halfH + 2} Q 0 ${-halfH - 1} ${halfW - 2} ${-halfH + 2}`}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth={2}
-          strokeLinecap="round"
-        />
+          {/* Contoured Chair Backrest (Top edge represents rear facing) */}
+          <path
+            d={`M ${-halfW + 2} ${-halfH + 2} Q 0 ${-halfH - 1.5} ${halfW - 2} ${-halfH + 2}`}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
 
-        {/* 4. SEAT CODE OR NUMBER DISPLAY (When scale allows) */}
-        {transform.scale >= 20 && (
-          <text
-            x={0}
-            y={transform.scale >= 30 ? -1 : 3}
-            textAnchor="middle"
-            fill={textColor}
-            fontSize={Math.max(7, Math.min(10, 0.38 * transform.scale))}
-            fontWeight="600"
-            fontFamily="Inter, monospace, sans-serif"
-            className="select-none pointer-events-none"
-          >
-            {seat.seatCode.slice(-3)}
-          </text>
-        )}
+          {/* Left & Right Armrest Drafting Lines */}
+          <line
+            x1={-halfW + 1.5}
+            y1={-halfH + 3}
+            x2={-halfW + 1.5}
+            y2={halfH - 2}
+            stroke={strokeColor}
+            strokeWidth={1}
+          />
+          <line
+            x1={halfW - 1.5}
+            y1={-halfH + 3}
+            x2={halfW - 1.5}
+            y2={halfH - 2}
+            stroke={strokeColor}
+            strokeWidth={1}
+          />
 
-        {/* 5. PHYSICAL HARDWARE BINDING BADGE */}
-        {isHardware && (
-          <g transform={`translate(${halfW - 2}, ${-halfH + 2})`}>
-            <circle cx={0} cy={0} r={Math.max(3, 0.12 * transform.scale)} fill="#173D30" stroke="#FAFAF7" strokeWidth={1} />
-            {transform.scale >= 26 && (
+          {/* Physical Hardware Prototype Indicator Badge */}
+          {isHardware && (
+            <g transform={`translate(${halfW - 1}, ${-halfH + 1})`}>
+              <circle cx={0} cy={0} r={Math.max(3.5, 0.14 * transform.scale)} fill="#173D30" stroke="#FAFAF7" strokeWidth={1} />
               <text
                 x={0}
-                y={2.5}
+                y={2}
                 textAnchor="middle"
                 fill="#FAFAF7"
-                fontSize={5}
-                fontWeight="700"
+                fontSize={Math.max(5, 0.18 * transform.scale)}
+                fontWeight="800"
                 className="select-none pointer-events-none"
               >
-                H
+                HW
               </text>
-            )}
-          </g>
-        )}
+            </g>
+          )}
+        </g>
+
+        {/* 4. SEAT CODE TEXT: NOT ROTATED! Always oriented upright for readability */}
+        <text
+          x={0}
+          y={3}
+          textAnchor="middle"
+          fill={textColor}
+          fontSize={Math.max(7.5, Math.min(9.5, 0.42 * transform.scale))}
+          fontWeight="700"
+          fontFamily="Inter, monospace, sans-serif"
+          className="select-none pointer-events-none"
+        >
+          {seatShortCode}
+        </text>
       </g>
     );
   };
 
-  // Render IR break-beam transit entrance gate
+  // Render optical IR break-beam transit gate
   const renderGate = () => {
     const gate = floorData.gates[0];
     if (!gate) return null;
@@ -761,7 +990,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
           stroke="#FAFAF7"
           strokeWidth={1}
         />
-        {/* Optical Beam Line */}
+        {/* Optical Break Beam */}
         <line
           x1={center.x - gateWidthPx / 2}
           y1={center.y}
@@ -782,10 +1011,10 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
           fill="none"
         />
         {/* Gate Label */}
-        {transform.scale >= 20 && (
+        {transform.scale >= 14 && (
           <text
             x={center.x}
-            y={center.y + 22}
+            y={center.y + 20}
             textAnchor="middle"
             fill="#252B28"
             fontSize={8}
@@ -799,14 +1028,12 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
     );
   };
 
-  // Render metric grid and rulers
+  // Render metric grid lines and perimeter dimensional rulers
   const renderMetricGrid = () => {
     if (!showGrid) return null;
 
     const widthM = floorData.dimensions.widthMeters;
     const heightM = floorData.dimensions.lengthMeters;
-
-    // Corner screen coords
     const originScreen = transformer.worldToScreen(0, 0, transform);
 
     const lines: React.ReactNode[] = [];
@@ -831,7 +1058,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
       );
 
       // Major coordinate labels along South edge
-      if (showDimensions && isMajor && transform.scale >= 15) {
+      if (showDimensions && isMajor && transform.scale >= 12) {
         lines.push(
           <text
             key={`label-v-${x}`}
@@ -868,7 +1095,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
       );
 
       // Major coordinate labels along West edge
-      if (showDimensions && isMajor && transform.scale >= 15) {
+      if (showDimensions && isMajor && transform.scale >= 12) {
         lines.push(
           <text
             key={`label-h-${y}`}
@@ -885,10 +1112,9 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
       }
     }
 
-    // Render Metric Coordinate Origin (0,0) indicator
+    // Origin (0,0) Marker
     const originMarker = (
       <g key="origin-marker" transform={`translate(${originScreen.x}, ${originScreen.y})`}>
-        {/* Origin Circle */}
         <circle cx={0} cy={0} r={4} fill="#245B45" />
         <circle cx={0} cy={0} r={7} fill="none" stroke="#245B45" strokeWidth={1} strokeDasharray="2 2" />
         {/* X Arrow */}
@@ -910,8 +1136,8 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
     return <g className="pointer-events-none">{lines}</g>;
   };
 
-  // Dynamic CAD Scale Bar calculation (e.g. 5 meters)
-  const scaleBarMeters = transform.scale >= 40 ? 2 : transform.scale >= 20 ? 5 : 10;
+  // Dynamic CAD Scale Bar calculation
+  const scaleBarMeters = transform.scale >= 35 ? 2 : transform.scale >= 18 ? 5 : 10;
   const scaleBarPixels = scaleBarMeters * transform.scale;
 
   return (
@@ -930,13 +1156,13 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
       )}
     >
       {/* ============================================================================== */}
-      {/* 1. TOP-LEFT HUD: CAD METRIC STATUS & CONTROLS */}
+      {/* 1. TOP-LEFT HUD: CAD METRIC STATUS & LAYER TOGGLES */}
       {/* ============================================================================== */}
       <div className="absolute top-3 left-3 z-10 flex flex-col gap-2 pointer-events-auto">
         <div className="bg-white/95 backdrop-blur-xs border border-surface-border rounded shadow-xs p-2 flex items-center gap-3 text-xs">
           <div className="flex items-center gap-1.5 font-medium text-surface-charcoal">
             <Layers className="w-3.5 h-3.5 text-forest" />
-            <span>Floor 1 Ground Truth</span>
+            <span>Configured Floor Plan</span>
           </div>
           <span className="text-surface-border">|</span>
           <span className="font-mono text-surface-charcoal/70 text-[11px]">
@@ -944,7 +1170,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
           </span>
           <span className="text-surface-border">|</span>
           <span className="font-mono text-forest font-semibold text-[11px]">
-            {Math.round(transform.scale)} px/m
+            {transform.scale.toFixed(1)} px/m
           </span>
         </div>
 
@@ -986,7 +1212,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
       {/* 2. TOP-RIGHT HUD: NORTH COMPASS & VIEWPORT ACTIONS */}
       {/* ============================================================================== */}
       <div className="absolute top-3 right-3 z-10 flex items-center gap-2 pointer-events-auto">
-        {/* Architectural North Arrow */}
+        {/* Architectural True North Arrow */}
         <div 
           className="bg-white/95 backdrop-blur-xs border border-surface-border rounded shadow-xs p-1.5 flex items-center gap-1.5 text-xs font-semibold text-surface-charcoal"
           title="Architectural Grid Orientation: True North"
@@ -1020,8 +1246,8 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
             <Maximize2 className="w-4 h-4" />
           </button>
           <button
-            onClick={handleResetView}
-            title="Reset View"
+            onClick={resetToStandardScale}
+            title="Reset to 15 px/m Standard Reference Scale"
             className="p-1.5 rounded hover:bg-surface-grey text-surface-charcoal transition-colors"
           >
             <RotateCcw className="w-4 h-4" />
@@ -1057,14 +1283,11 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
             {scaleBarMeters} METERS
           </span>
           <div className="flex items-center">
-            {/* Left tick */}
             <div className="w-[1.5px] h-2 bg-[#252B28]" />
-            {/* Scale bar line */}
             <div 
               style={{ width: `${scaleBarPixels}px` }} 
               className="h-[2px] bg-[#252B28]" 
             />
-            {/* Right tick */}
             <div className="w-[1.5px] h-2 bg-[#252B28]" />
           </div>
         </div>
@@ -1134,14 +1357,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
         className="w-full h-full block"
         style={{ touchAction: 'none' }}
       >
-        <defs>
-          {/* Architectural Concrete Cross-Hatch Pattern */}
-          <pattern id="concreteHatch" width="8" height="8" patternUnits="userSpaceOnUse">
-            <path d="M-2,2 l4,-4 M0,8 l8,-8 M6,10 l4,-4" stroke="#CBD5E1" strokeWidth="0.8" />
-          </pattern>
-        </defs>
-
-        {/* 1. Metric Background Grid & Coordinates */}
+        {/* 1. Metric Background Grid & Perimeter Coordinates */}
         {renderMetricGrid()}
 
         {/* 2. Architectural Floor Baseplate */}
@@ -1164,22 +1380,22 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
           );
         })()}
 
-        {/* 3. Spatial Zones */}
+        {/* 3. Spatial Zones with Dedicated Header Placements */}
         {floorData.zones.map(renderZone)}
 
-        {/* 4. Furniture Elements (Bookshelves, Tables, Carrels, Pillars, Counters) */}
+        {/* 4. Furniture Elements (Bookshelves, Study Tables, Carrel Desks, Pillars, Counters) */}
         {floorData.furniture.map(renderFurniture)}
 
-        {/* 5. Entrance Gate FL01-GATE-01 */}
+        {/* 5. Optical Transit Entrance Gate FL01-GATE-01 */}
         {renderGate()}
 
         {/* 6. Doors & Architectural Portals */}
         {floorData.doors.map(renderDoor)}
 
-        {/* 7. Walls & Partitions (Drawn on top of furniture for crisp CAD joints) */}
+        {/* 7. Walls & Partitions */}
         {floorData.walls.map(renderWall)}
 
-        {/* 8. Interactive Seats */}
+        {/* 8. Standardized Interactive Seats */}
         {currentSeats.map(renderSeat)}
       </svg>
     </div>
