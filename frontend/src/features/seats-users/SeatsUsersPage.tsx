@@ -8,7 +8,7 @@ export const SeatsUsersPage: React.FC = () => {
       title="Seats & Users — Under Development"
       subtitle="Granular seat catalog, physical sensor assignments, and patron allocation management."
       icon={Armchair}
-      targetPhase="Scheduled: Catalog & Allocations Phase"
+      targetPhase="Catalog & Allocations Phase"
       scheduledFeatures={[
         "Searchable and filterable seat inventory table (by floor, zone, power outlet, and hardware mapping).",
         "Student ID / badge binding for study reservations and no-show desk release automation.",

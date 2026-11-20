@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLibraryStore } from '../../store/useLibraryStore';
-import { StatusBadge } from '../../components/common/StatusBadge';
+import { StatusBadge, ConnectivityBadge } from '../../components/common/StatusBadge';
 import { DataOriginBadge } from '../../components/common/DataOriginBadge';
 import { 
   Layers, 
@@ -10,7 +10,7 @@ import {
   Zap, 
   Info, 
   Sparkles,
-  Lock
+  AlertTriangle
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Seat } from '../../types';
@@ -106,37 +106,54 @@ export const VisualizationPreview: React.FC = () => {
 
       </div>
 
-      {/* 2. LEGEND BAR */}
-      <div className="px-3 py-2 border-b border-surface-border bg-white flex flex-wrap items-center justify-between text-[11px] gap-2">
-        <div className="flex items-center gap-3">
+      {/* 2. LEGEND BAR (SEPARATING OCCUPANCY & CONNECTIVITY) */}
+      <div className="px-3 py-2 border-b border-surface-border bg-white flex flex-wrap items-center justify-between text-[11px] gap-3">
+        {/* Occupancy States */}
+        <div className="flex items-center gap-2.5">
           <span className="font-semibold text-surface-charcoal/60 uppercase tracking-wider text-[10px]">
             Occupancy:
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-full bg-[#39966A]" />
             <span className="text-surface-charcoal/80">Available</span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-full bg-[#D95757]" />
             <span className="text-surface-charcoal/80">Occupied</span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-full bg-[#929B96]" />
-            <span className="text-surface-charcoal/80">Offline</span>
+            <span className="text-surface-charcoal/80">Unknown</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        {/* Connectivity States */}
+        <div className="flex items-center gap-2.5">
+          <span className="font-semibold text-surface-charcoal/60 uppercase tracking-wider text-[10px]">
+            Connectivity:
+          </span>
+          <div className="flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-forest" />
+            <span className="text-surface-charcoal/80">Connected</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-status-offline" />
+            <span className="text-surface-charcoal/80">Disconnected</span>
+          </div>
+        </div>
+
+        {/* Data Origin */}
+        <div className="flex items-center gap-2.5">
           <span className="font-semibold text-surface-charcoal/60 uppercase tracking-wider text-[10px]">
             Data Origin:
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <span className="w-2 h-2 rounded bg-forest border border-forest-dark" />
-            <span className="text-surface-charcoal/80 font-medium">Physical Hardware Target</span>
+            <span className="text-surface-charcoal/80 font-medium">Hardware Target</span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <span className="w-2 h-2 rounded bg-surface-grey border border-surface-border" />
-            <span className="text-surface-charcoal/80">Virtual Simulation [DEMO]</span>
+            <span className="text-surface-charcoal/80">Demo [SIM]</span>
           </div>
         </div>
       </div>
@@ -171,7 +188,7 @@ export const VisualizationPreview: React.FC = () => {
                     <span className="w-2 h-2 rounded-full bg-status-offline" />
                     <span className="font-semibold text-forest">Portal Gate FL01-GATE-01</span>
                     <span className="text-[10px] text-surface-charcoal/60">
-                      (Dual IR Break-beam Channels GPIO 25 & 26 · Standby)
+                      (Dual IR Break-beam Channels GPIO 25 & 26 · Not Connected / Standby)
                     </span>
                   </div>
                   <DataOriginBadge origin="HARDWARE" size="sm" />
@@ -189,7 +206,7 @@ export const VisualizationPreview: React.FC = () => {
                         Zone ZN-01A: Quiet Study Carrels
                       </span>
                       <span className="text-[10px] text-surface-charcoal/60">
-                        (Target Noise Policy: 55 dB · 2 Hardware Monitored)
+                        (2 Hardware-bound Seats · 10 Demo Desks)
                       </span>
                     </div>
                     <span className="text-[11px] text-surface-charcoal/70">
@@ -320,13 +337,26 @@ export const VisualizationPreview: React.FC = () => {
 
       </div>
 
-      {/* 4. SELECTED SEAT DETAIL STRIP */}
+      {/* 4. SELECTED SEAT DETAIL STRIP (SEPARATING OCCUPANCY & CONNECTIVITY) */}
       {selectedSeat ? (
         <div className="p-3 border-t border-surface-border bg-surface-grey/40 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center flex-wrap gap-2.5">
             <span className="font-bold text-forest text-sm">{selectedSeat.seatCode}</span>
-            <StatusBadge status={selectedSeat.status} />
+            
+            {/* Occupancy State Badge */}
+            <div className="flex items-center gap-1 bg-white px-2 py-0.5 rounded border border-surface-border">
+              <span className="text-[10px] text-surface-charcoal/60 font-semibold uppercase">Occupancy:</span>
+              <StatusBadge status={selectedSeat.status} />
+            </div>
+
+            {/* Connectivity State Badge */}
+            <div className="flex items-center gap-1 bg-white px-2 py-0.5 rounded border border-surface-border">
+              <span className="text-[10px] text-surface-charcoal/60 font-semibold uppercase">Connectivity:</span>
+              <ConnectivityBadge connectivity={selectedSeat.connectivity} />
+            </div>
+
             <DataOriginBadge origin={selectedSeat.dataOrigin} />
+            
             <span className="text-surface-charcoal/70">Zone: {selectedSeat.zoneName}</span>
             <span className="text-surface-charcoal/50">|</span>
             <span className="text-surface-charcoal/70 font-mono">
@@ -341,9 +371,9 @@ export const VisualizationPreview: React.FC = () => {
 
           {/* Seat Action: Hardware seats are strictly guarded; Demo seats have explicit simulation button */}
           {selectedSeat.isMonitoredByHardware ? (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-white border border-surface-border text-surface-charcoal/70 text-[11px]">
-              <Lock className="w-3.5 h-3.5 text-forest" />
-              <span>Hardware-bound seat. Occupancy is driven by physical sensor events.</span>
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-white border border-surface-border text-surface-charcoal/80 text-[11px]">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span>Missing sensor telemetry. Occupancy is <strong>Unknown</strong> while ESP32 is disconnected.</span>
             </div>
           ) : (
             <button
@@ -359,10 +389,10 @@ export const VisualizationPreview: React.FC = () => {
         <div className="px-3 py-2 border-t border-surface-border bg-surface-grey/20 flex items-center justify-between text-[11px] text-surface-charcoal/60">
           <div className="flex items-center gap-1.5">
             <Info className="w-3.5 h-3.5" />
-            <span>Click any seat above to view its telemetry metadata and properties.</span>
+            <span>Click any seat above to view its occupancy and connectivity status.</span>
           </div>
           <span className="font-mono">
-            {floorSeats.filter((s) => s.status === 'OCCUPIED').length}/{floorSeats.length} Seats In Use on L{currentFloor?.floorNumber}
+            {floorSeats.filter((s) => s.status === 'OCCUPIED').length} Occupied · {floorSeats.filter((s) => s.status === 'AVAILABLE').length} Available · {floorSeats.filter((s) => s.status === 'UNKNOWN').length} Unknown on L{currentFloor?.floorNumber}
           </span>
         </div>
       )}
@@ -372,7 +402,7 @@ export const VisualizationPreview: React.FC = () => {
 };
 
 // ==============================================================================
-// SUB-COMPONENT: SEAT TILE (CLICK SELECTS; NO MANUAL OVERRIDE ON HARDWARE)
+// SUB-COMPONENT: SEAT TILE (SEPARATES OCCUPANCY & CONNECTIVITY VISUALLY)
 // ==============================================================================
 
 interface SeatTileProps {
@@ -386,12 +416,34 @@ const SeatTile: React.FC<SeatTileProps> = ({
   isSelected, 
   onSelect 
 }) => {
-  const isOccupied = seat.status === 'OCCUPIED';
+  const getOccupancyDot = () => {
+    switch (seat.status) {
+      case 'AVAILABLE':
+        return 'bg-[#39966A]';
+      case 'OCCUPIED':
+        return 'bg-[#D95757]';
+      case 'UNKNOWN':
+      default:
+        return 'bg-[#929B96]';
+    }
+  };
+
+  const getOccupancyText = () => {
+    switch (seat.status) {
+      case 'AVAILABLE':
+        return <span className="font-semibold text-[#245B45]">Available</span>;
+      case 'OCCUPIED':
+        return <span className="font-semibold text-[#D95757]">Occupied</span>;
+      case 'UNKNOWN':
+      default:
+        return <span className="font-medium text-[#929B96]">Unknown</span>;
+    }
+  };
 
   return (
     <div
       onClick={onSelect}
-      title={`${seat.seatCode} (${seat.status}) - ${seat.dataOrigin}\nClick to view metadata`}
+      title={`${seat.seatCode}\nOccupancy: ${seat.status}\nConnectivity: ${seat.connectivity}\nData Origin: ${seat.dataOrigin}`}
       className={cn(
         "p-2 rounded border transition-all cursor-pointer select-none text-left flex flex-col justify-between h-[68px]",
         isSelected 
@@ -402,6 +454,7 @@ const SeatTile: React.FC<SeatTileProps> = ({
           : "border-surface-border"
       )}
     >
+      {/* Top Row: Seat Code & Status Dot */}
       <div className="flex items-center justify-between gap-1">
         <span className="text-[11px] font-bold text-surface-charcoal truncate">
           {seat.seatCode.split('-').pop()}
@@ -409,24 +462,27 @@ const SeatTile: React.FC<SeatTileProps> = ({
         <span
           className={cn(
             "w-2 h-2 rounded-full shrink-0",
-            isOccupied ? "bg-[#D95757]" : "bg-[#39966A]"
+            getOccupancyDot()
           )}
+          title={`Occupancy: ${seat.status}`}
         />
       </div>
 
+      {/* Bottom Row: Occupancy Label & Tag */}
       <div className="flex items-center justify-between mt-1 text-[10px]">
-        <span
-          className={cn(
-            "font-semibold",
-            isOccupied ? "text-[#D95757]" : "text-[#245B45]"
-          )}
-        >
-          {isOccupied ? 'Occupied' : 'Available'}
-        </span>
+        {getOccupancyText()}
 
         {seat.isMonitoredByHardware ? (
-          <span className="text-[9px] font-bold text-forest bg-forest/10 px-1 py-0.2 rounded border border-forest/20">
-            HW TARGET
+          <span 
+            className={cn(
+              "text-[9px] font-semibold px-1 py-0.2 rounded border",
+              seat.connectivity === 'CONNECTED'
+                ? "text-forest bg-forest/10 border-forest/20"
+                : "text-surface-charcoal/60 bg-surface-grey border-surface-border"
+            )}
+            title={`Connectivity: ${seat.connectivity}`}
+          >
+            {seat.connectivity === 'CONNECTED' ? 'HW' : 'DISCONN'}
           </span>
         ) : (
           <span className="text-[9px] text-surface-charcoal/50 font-medium">

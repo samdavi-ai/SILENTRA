@@ -8,7 +8,7 @@ export const FloorManagementPage: React.FC = () => {
       title="Floor Configuration — Under Development"
       subtitle="Floor dimension calibration, architectural boundary definitions, and zone policy management scheduled for future phases."
       icon={Layers}
-      targetPhase="Scheduled: Facility Configuration Phase"
+      targetPhase="Facility Configuration Phase"
       scheduledFeatures={[
         "Floor dimension setup and metric scaling (Width × Length in meters).",
         "Zone definition linking spatial regions to noise policies and study types.",

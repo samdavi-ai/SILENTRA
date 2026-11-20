@@ -8,7 +8,7 @@ export const ReportsPage: React.FC = () => {
       title="Operational & Compliance Reports — Under Development"
       subtitle="Generate audit-ready utilization summaries, fire-safety compliance logs, and acoustic records."
       icon={FileText}
-      targetPhase="Scheduled: Reporting Phase"
+      targetPhase="Reporting Phase"
       scheduledFeatures={[
         "Automated weekly library utilization summaries for university administration and campus planning.",
         "Acoustic threshold compliance certification reporting for quiet study zones.",

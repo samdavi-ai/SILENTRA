@@ -5,7 +5,7 @@ import { HorizontalNav } from './HorizontalNav';
 import { useLibraryStore } from '../../store/useLibraryStore';
 
 export const AppLayout: React.FC = () => {
-  const { appMode } = useLibraryStore();
+  const { appMode, isEsp32Online } = useLibraryStore();
 
   return (
     <div className="min-h-screen bg-surface-warm flex flex-col font-sans text-surface-charcoal">
@@ -27,7 +27,9 @@ export const AppLayout: React.FC = () => {
             <span className="font-semibold text-forest">SILENTRA</span>
             <span>· Smart Library Intelligence and Monitoring System</span>
             <span className="text-surface-border">|</span>
-            <span>ESP32 DevKit V1 Prototype Monitored</span>
+            <span>
+              {isEsp32Online ? "ESP32 DevKit V1 · Connected" : "ESP32 DevKit V1 · Not Connected"}
+            </span>
           </div>
 
           <div className="flex items-center gap-3">

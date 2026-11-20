@@ -8,7 +8,7 @@ export const AnalyticsPage: React.FC = () => {
       title="Facility Utilization Analytics — Under Development"
       subtitle="Analyze longitudinal patron behavior, peak occupancy hours, and seating demand patterns."
       icon={BarChart3}
-      targetPhase="Scheduled: Analytics & Reporting Phase"
+      targetPhase="Analytics & Reporting Phase"
       scheduledFeatures={[
         "Hourly and day-of-week occupancy heat matrices for library staffing and facility optimization.",
         "Directional gate arrival and departure velocity curves showing net library headcount trends.",

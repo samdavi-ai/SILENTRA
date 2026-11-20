@@ -8,7 +8,7 @@ export const SettingsPage: React.FC = () => {
       title="System Settings & Hardware Parameters — Under Development"
       subtitle="Configure operational modes, MQTT broker parameters, sensor calibration, and alert thresholds."
       icon={Settings}
-      targetPhase="Scheduled: System Settings Phase"
+      targetPhase="System Settings Phase"
       scheduledFeatures={[
         "Operational Mode Switcher: Toggle between HYBRID, HARDWARE_ONLY, and SIMULATION_ONLY at runtime.",
         "Mosquitto MQTT broker connection settings: Host, Port, TLS certificates, and Keepalive intervals.",

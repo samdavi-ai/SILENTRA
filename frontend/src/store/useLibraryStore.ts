@@ -122,9 +122,10 @@ export const useLibraryStore = create<LibraryState>((set) => ({
       return seat;
     });
 
-    // Recompute seat KPIs
+    // Recompute seat KPIs (missing sensor data is UNKNOWN, never counted as available)
     const newOccupiedCount = updatedSeats.filter((s) => s.status === 'OCCUPIED').length;
     const newAvailableCount = updatedSeats.filter((s) => s.status === 'AVAILABLE').length;
+    const newUnknownCount = updatedSeats.filter((s) => s.status === 'UNKNOWN').length;
 
     // Log explicit DEMO activity
     const newActivity: RecentActivity = {
@@ -143,6 +144,7 @@ export const useLibraryStore = create<LibraryState>((set) => ({
         ...state.kpis,
         occupiedSeats: newOccupiedCount,
         availableSeats: newAvailableCount,
+        unknownSeats: newUnknownCount,
       },
       lastSyncTimestamp: new Date().toLocaleTimeString(),
     };

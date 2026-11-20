@@ -8,7 +8,7 @@ export const NoiseMonitoringPage: React.FC = () => {
       title="Noise Monitoring & Hotspot Identification — Under Development"
       subtitle="Real-time sound pressure level telemetry (dB SPL), rolling Leq computation, and alert dispatching."
       icon={Volume2}
-      targetPhase="Scheduled: Acoustic Pipeline Phase"
+      targetPhase="Acoustic Pipeline Phase"
       scheduledFeatures={[
         "Real-time audio frequency and sound pressure level (dB SPL) telemetry stream from INMP441 I2S mic.",
         "Rolling continuous equivalent sound level (LAeq) computation across 10s, 60s, and 5-minute sliding windows.",

@@ -2,9 +2,17 @@
  * SILENTRA — Strict Domain & UI Type Definitions
  */
 
-export type SeatStatus = 
+export type OccupancyStatus = 
   | 'AVAILABLE' 
   | 'OCCUPIED' 
+  | 'UNKNOWN';
+
+export type ConnectivityStatus = 
+  | 'CONNECTED' 
+  | 'DISCONNECTED';
+
+export type SeatStatus = 
+  | OccupancyStatus
   | 'SENSOR_OFFLINE' 
   | 'UNCONFIGURED' 
   | 'MAINTENANCE';
@@ -80,12 +88,17 @@ export interface Seat {
   rotationDeg: number;
   seatType: SeatType;
   hasPowerOutlet: boolean;
-  status: SeatStatus;
+  status: OccupancyStatus; // 'AVAILABLE' | 'OCCUPIED' | 'UNKNOWN'
+  connectivity: ConnectivityStatus; // 'CONNECTED' | 'DISCONNECTED'
   isMonitoredByHardware: boolean;
   isSimulated: boolean;
   dataOrigin: DataOrigin;
-  lastStatusChange: string;
+  lastStatusChange?: string;
   allocatedStudentName?: string;
+  hardwareDeviceCode?: string;
+  hardwarePin?: string;
+  widthMeters?: number;
+  heightMeters?: number;
 }
 
 export interface Floor {
@@ -142,6 +155,7 @@ export interface KpiMetrics {
   demoSimulatedSeats: number;
   occupiedSeats: number;
   availableSeats: number;
+  unknownSeats: number;
   offlineSeats: number;
   currentNoiseLevelDb: number;
   isNoiseEstimated: boolean;

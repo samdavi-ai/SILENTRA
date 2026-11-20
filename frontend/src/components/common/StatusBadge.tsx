@@ -1,6 +1,7 @@
 import React from 'react';
-import { SeatStatus } from '../../types';
+import { ConnectivityStatus, SeatStatus } from '../../types';
 import { cn } from '../../lib/utils';
+import { Wifi, WifiOff } from 'lucide-react';
 
 interface StatusBadgeProps {
   status: SeatStatus;
@@ -30,6 +31,14 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
           textColor: 'text-[#D95757]',
           bgColor: 'bg-[#D95757]/10',
           borderColor: 'border-[#D95757]/30',
+        };
+      case 'UNKNOWN':
+        return {
+          label: 'Unknown',
+          dotColor: 'bg-[#929B96]',
+          textColor: 'text-[#252B28]/70',
+          bgColor: 'bg-surface-grey',
+          borderColor: 'border-surface-border',
         };
       case 'SENSOR_OFFLINE':
       case 'MAINTENANCE':
@@ -68,6 +77,40 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
         <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", config.dotColor)} />
       )}
       {config.label}
+    </span>
+  );
+};
+
+interface ConnectivityBadgeProps {
+  connectivity: ConnectivityStatus;
+  className?: string;
+  size?: 'sm' | 'md';
+}
+
+export const ConnectivityBadge: React.FC<ConnectivityBadgeProps> = ({
+  connectivity,
+  className,
+  size = 'sm'
+}) => {
+  const isConnected = connectivity === 'CONNECTED';
+
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded font-medium border",
+        size === 'sm' ? "text-[10px] px-1.5 py-0.5" : "text-xs px-2 py-0.5",
+        isConnected
+          ? "bg-forest/10 text-forest border-forest/20"
+          : "bg-surface-grey text-surface-charcoal/70 border-surface-border",
+        className
+      )}
+    >
+      {isConnected ? (
+        <Wifi className="w-2.5 h-2.5 text-forest" />
+      ) : (
+        <WifiOff className="w-2.5 h-2.5 text-status-offline" />
+      )}
+      {isConnected ? 'Connected' : 'Disconnected'}
     </span>
   );
 };
