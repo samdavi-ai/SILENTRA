@@ -2,14 +2,15 @@ import React, { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { ArchitecturalCanvas2D } from './ArchitecturalCanvas2D';
+import { LibraryScene3D } from './3d/LibraryScene3D';
 import { SeatInspectorPanel } from './SeatInspectorPanel';
 import { FLOOR_1_CAD_DATA } from '../../data/floorLayoutL1';
 import { 
   Layers, 
   Box, 
   Flame, 
-  Building,
-  ArrowRight
+  Building, 
+  ArrowRight 
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { ArchitecturalSeat } from '../../types/spatial';
@@ -38,7 +39,11 @@ export const LibraryViewPage: React.FC = () => {
     if (floorParam) {
       setSelectedFloorId(floorParam);
     }
-  }, [searchParams, selectSeat, setSelectedFloorId]);
+    const viewParam = searchParams.get('view');
+    if (viewParam === '3d' || viewParam === '2d') {
+      setViewMode(viewParam);
+    }
+  }, [searchParams, selectSeat, setSelectedFloorId, setViewMode]);
 
   // Retrieve current active architectural seat for inspector
   const activeArchitecturalSeat = React.useMemo<ArchitecturalSeat | null>(() => {
@@ -131,17 +136,18 @@ export const LibraryViewPage: React.FC = () => {
             <span>2D CAD</span>
           </button>
 
-          {/* 3D View — Disabled until Phase 3 */}
+          {/* 3D View — Active Phase 3 Digital Twin */}
           <button
-            disabled
-            title="3D Spatial Engine scheduled for Phase 3"
-            className="flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-surface-charcoal/40 cursor-not-allowed rounded"
+            onClick={() => setViewMode('3d')}
+            className={cn(
+              "flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded transition-colors",
+              viewMode === '3d'
+                ? "bg-forest text-white shadow-xs"
+                : "text-surface-charcoal/70 hover:text-surface-charcoal"
+            )}
           >
             <Box className="w-3.5 h-3.5" />
             <span>3D View</span>
-            <span className="text-[9px] uppercase tracking-wider bg-surface-grey px-1 py-0.2 rounded border border-surface-border">
-              Phase 3
-            </span>
           </button>
 
           {/* Noise Heatmap — Disabled until Phase 4 */}
@@ -189,12 +195,21 @@ export const LibraryViewPage: React.FC = () => {
         {/* VIEWPORT AREA */}
         <div className="flex-1 relative flex flex-col bg-[#FAFAF7]">
           {selectedFloorId === 'floor-1' ? (
-            <ArchitecturalCanvas2D
-              floorData={FLOOR_1_CAD_DATA}
-              selectedSeatId={selectedSeatId}
-              onSeatSelect={(seat) => selectSeat(seat ? seat.id : null)}
-              className="flex-1"
-            />
+            viewMode === '3d' ? (
+              <LibraryScene3D
+                floorData={FLOOR_1_CAD_DATA}
+                selectedSeatId={selectedSeatId}
+                onSeatSelect={(seat) => selectSeat(seat ? seat.id : null)}
+                className="flex-1"
+              />
+            ) : (
+              <ArchitecturalCanvas2D
+                floorData={FLOOR_1_CAD_DATA}
+                selectedSeatId={selectedSeatId}
+                onSeatSelect={(seat) => selectSeat(seat ? seat.id : null)}
+                className="flex-1"
+              />
+            )
           ) : (
             // Awaiting CAD Geometry View for Floor 2 & 3
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-surface-grey/20">
@@ -262,8 +277,16 @@ export const LibraryViewPage: React.FC = () => {
           <span className="text-surface-border hidden sm:inline">|</span>
           <div className="hidden sm:block">
             <span className="text-forest font-semibold">COORDINATE AXES:</span>
-            <span> +X East, +Y North (Meters)</span>
+            <span> +X East, +Y North, +Z Height (Meters)</span>
           </div>
+          {viewMode === '3d' && (
+            <>
+              <span className="text-surface-border hidden md:inline">|</span>
+              <div className="hidden md:block text-surface-charcoal/60">
+                <span>Orbit: Left-drag · Pan: Right-drag · Zoom: Scroll</span>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-3">
@@ -272,7 +295,9 @@ export const LibraryViewPage: React.FC = () => {
             <span className="font-sans font-medium">L1: 24 Seats (2 HW Prototype · 22 Demo)</span>
           </div>
           <span className="text-surface-border">|</span>
-          <span className="text-forest font-semibold">SILENTRA PHASE 2.0 CAD</span>
+          <span className="text-forest font-semibold">
+            {viewMode === '3d' ? 'SILENTRA 3D DIGITAL TWIN' : 'SILENTRA 2D CAD'}
+          </span>
         </div>
       </div>
 

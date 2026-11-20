@@ -48,7 +48,7 @@ export const SeatInspectorPanel: React.FC<SeatInspectorPanelProps> = ({
             No Seat Selected
           </h4>
           <p className="text-xs text-surface-charcoal/60 leading-relaxed max-w-[210px]">
-            Click any seat on the 2D CAD floor plan to inspect its architectural coordinates, furniture specs, and sensor telemetry.
+            Click any seat on the floor plan or 3D digital twin to inspect its architectural coordinates, furniture specs, and sensor telemetry.
           </p>
         </div>
 

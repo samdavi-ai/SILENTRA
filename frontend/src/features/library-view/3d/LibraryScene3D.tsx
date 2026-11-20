@@ -1,0 +1,246 @@
+import React, { useRef, useState } from 'react';
+import { Canvas } from '@react-three/fiber';
+import { FloorPlanData, ArchitecturalSeat } from '../../../types/spatial';
+import { DEFAULT_ISOMETRIC_CAMERA } from '../../../utils/coordinateTransform3D';
+import { FloorMesh3D } from './FloorMesh3D';
+import { WallsMesh3D } from './WallsMesh3D';
+import { FurnitureMesh3D } from './FurnitureMesh3D';
+import { SeatsLayer3D } from './SeatsLayer3D';
+import { ZoneLabels3D } from './ZoneLabels3D';
+import { CameraControls3D, CameraControlsHandle } from './CameraControls3D';
+import { 
+  RotateCcw, 
+  Maximize2, 
+  Minimize2, 
+  Compass, 
+  Scan,
+  Layers
+} from 'lucide-react';
+import { cn } from '../../../lib/utils';
+
+interface LibraryScene3DProps {
+  floorData: FloorPlanData;
+  selectedSeatId: string | null;
+  onSeatSelect: (seat: ArchitecturalSeat | null) => void;
+  className?: string;
+}
+
+export const LibraryScene3D: React.FC<LibraryScene3DProps> = ({
+  floorData,
+  selectedSeatId,
+  onSeatSelect,
+  className,
+}) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const cameraControlsRef = useRef<CameraControlsHandle>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isCutaway, setIsCutaway] = useState(true);
+  const [activeCameraMode, setActiveCameraMode] = useState<'iso' | 'top'>('iso');
+
+  // Handle Fullscreen toggle
+  const toggleFullscreen = async () => {
+    if (!containerRef.current) return;
+    if (!document.fullscreenElement) {
+      try {
+        await containerRef.current.requestFullscreen();
+        setIsFullscreen(true);
+      } catch (err) {
+        console.error('Fullscreen request failed:', err);
+      }
+    } else {
+      await document.exitFullscreen();
+      setIsFullscreen(false);
+    }
+  };
+
+  // Reset Camera
+  const handleResetCamera = () => {
+    setActiveCameraMode('iso');
+    cameraControlsRef.current?.resetCamera();
+  };
+
+  // Fit Entire Floor
+  const handleFitFloor = () => {
+    setActiveCameraMode('iso');
+    cameraControlsRef.current?.fitEntireFloor();
+  };
+
+  // Toggle Top-Down Plan View vs Isometric
+  const handleToggleTopView = () => {
+    if (activeCameraMode === 'iso') {
+      setActiveCameraMode('top');
+      cameraControlsRef.current?.setTopDownView();
+    } else {
+      setActiveCameraMode('iso');
+      cameraControlsRef.current?.setIsometricView();
+    }
+  };
+
+  return (
+    <div 
+      ref={containerRef} 
+      className={cn("relative w-full h-full bg-[#E8ECE7] overflow-hidden select-none", className)}
+    >
+      {/* ============================================================================== */}
+      {/* 1. REACT THREE FIBER CANVAS */}
+      {/* ============================================================================== */}
+      <Canvas
+        shadows
+        camera={{
+          position: DEFAULT_ISOMETRIC_CAMERA.position,
+          fov: DEFAULT_ISOMETRIC_CAMERA.fov,
+          near: DEFAULT_ISOMETRIC_CAMERA.near,
+          far: DEFAULT_ISOMETRIC_CAMERA.far,
+        }}
+        gl={{
+          antialias: true,
+          powerPreference: 'high-performance',
+          alpha: true,
+        }}
+        className="w-full h-full"
+      >
+        {/* Illumination: Key Directional Sun Light with Soft Contact Shadows */}
+        <ambientLight intensity={0.65} color="#F8FAFC" />
+        
+        <directionalLight
+          position={[24, 34, 20]}
+          intensity={1.25}
+          color="#FFFFFF"
+          castShadow
+          shadow-mapSize-width={2048}
+          shadow-mapSize-height={2048}
+          shadow-camera-near={0.5}
+          shadow-camera-far={80}
+          shadow-camera-left={-22}
+          shadow-camera-right={22}
+          shadow-camera-top={18}
+          shadow-camera-bottom={-18}
+          shadow-bias={-0.0004}
+        />
+
+        {/* Secondary Architectural Ambient Fill Light */}
+        <directionalLight 
+          position={[-20, 22, -20]} 
+          intensity={0.4} 
+          color="#94A3B8" 
+        />
+
+        {/* Subtle Warm Ground Bounce */}
+        <hemisphereLight 
+          color="#FFFFFF" 
+          groundColor="#CBD5E1" 
+          intensity={0.3} 
+        />
+
+        {/* 3D Architectural Scene Layers */}
+        <FloorMesh3D zones={floorData.zones} />
+        <WallsMesh3D walls={floorData.walls} isCutaway={isCutaway} />
+        <FurnitureMesh3D furniture={floorData.furniture} gates={floorData.gates} />
+        <SeatsLayer3D 
+          cadSeats={floorData.seats} 
+          selectedSeatId={selectedSeatId} 
+          onSeatSelect={onSeatSelect} 
+        />
+        <ZoneLabels3D zones={floorData.zones} />
+
+        {/* Bounded Camera Controls */}
+        <CameraControls3D ref={cameraControlsRef} />
+      </Canvas>
+
+      {/* ============================================================================== */}
+      {/* 2. TOP-LEFT ARCHITECTURAL HUD CONTROLS */}
+      {/* ============================================================================== */}
+      <div className="absolute top-3 left-3 flex items-center gap-1.5 bg-white/95 backdrop-blur-xs p-1 rounded-md border border-surface-border shadow-xs z-10">
+        <button
+          onClick={handleResetCamera}
+          title="Reset Camera to Default Isometric (45° / 35°)"
+          className="p-1.5 text-surface-charcoal/70 hover:text-surface-charcoal hover:bg-surface-grey rounded transition-colors"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+        </button>
+
+        <button
+          onClick={handleFitFloor}
+          title="Fit Entire Floor (36m × 24m)"
+          className="p-1.5 text-surface-charcoal/70 hover:text-surface-charcoal hover:bg-surface-grey rounded transition-colors"
+        >
+          <Scan className="w-3.5 h-3.5" />
+        </button>
+
+        <button
+          onClick={handleToggleTopView}
+          title={activeCameraMode === 'iso' ? "Switch to Top-Down Plan View" : "Switch to Isometric View"}
+          className={cn(
+            "p-1.5 rounded transition-colors",
+            activeCameraMode === 'top' 
+              ? "bg-forest text-white" 
+              : "text-surface-charcoal/70 hover:text-surface-charcoal hover:bg-surface-grey"
+          )}
+        >
+          <Compass className="w-3.5 h-3.5" />
+        </button>
+
+        <div className="h-4 w-px bg-surface-border my-auto mx-0.5" />
+
+        <button
+          onClick={() => setIsCutaway(!isCutaway)}
+          title={isCutaway ? "Switch to Full Height Exterior Walls" : "Switch to Cutaway Exterior Parapet (Unobstructed View)"}
+          className={cn(
+            "px-2 py-1 text-[11px] font-medium rounded flex items-center gap-1 transition-colors",
+            isCutaway 
+              ? "bg-surface-grey text-forest font-semibold border border-forest/20" 
+              : "text-surface-charcoal/70 hover:bg-surface-grey"
+          )}
+        >
+          <Layers className="w-3 h-3" />
+          <span>{isCutaway ? "Cutaway" : "Full Walls"}</span>
+        </button>
+
+        <div className="h-4 w-px bg-surface-border my-auto mx-0.5" />
+
+        <button
+          onClick={toggleFullscreen}
+          title={isFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
+          className="p-1.5 text-surface-charcoal/70 hover:text-surface-charcoal hover:bg-surface-grey rounded transition-colors"
+        >
+          {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+        </button>
+      </div>
+
+      {/* ============================================================================== */}
+      {/* 3. TOP-RIGHT 3D DIGITAL TWIN STATUS BADGE */}
+      {/* ============================================================================== */}
+      <div className="absolute top-3 right-3 flex items-center gap-2 bg-white/95 backdrop-blur-xs px-2.5 py-1 rounded-md border border-surface-border shadow-xs text-xs font-mono z-10">
+        <span className="flex h-2 w-2 relative">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-forest opacity-75" />
+          <span className="relative inline-flex rounded-full h-2 w-2 bg-forest" />
+        </span>
+        <span className="font-semibold text-surface-charcoal text-[11px]">3D DIGITAL TWIN</span>
+        <span className="text-surface-border">|</span>
+        <span className="text-[10px] text-surface-charcoal/60">36.0m × 24.0m</span>
+      </div>
+
+      {/* ============================================================================== */}
+      {/* 4. BOTTOM-LEFT INTERACTIVE 3D LEGEND BAR */}
+      {/* ============================================================================== */}
+      <div className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-xs px-3 py-1.5 rounded-md border border-surface-border shadow-xs flex items-center gap-4 text-[11px] z-10 font-sans">
+        <div className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-xs bg-[#39966A]" />
+          <span className="text-surface-charcoal/80 font-medium">Available</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-xs bg-[#D95757]" />
+          <span className="text-surface-charcoal/80 font-medium">Occupied</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-xs bg-[#929B96]" />
+          <span className="text-surface-charcoal/80 font-medium">Unknown (HW Disconnected)</span>
+        </div>
+        <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-surface-border">
+          <span className="w-2 h-2 rounded-full bg-[#D9A441] border border-amber-600" />
+          <span className="text-surface-charcoal/80 font-medium">Hardware Prototype (S001 / S002)</span>
+        </div>
+      </div>
+    </div>
+  );
+};
