@@ -32,6 +32,8 @@ class MqttSubscriber:
         password: Optional[str] = None,
         keepalive: int = 60,
         environment: Optional[str] = None,
+        clean_session: bool = False,
+        queue_size: int = 1000,
     ):
         self.pipeline = pipeline
         self.host = host or settings.MQTT_BROKER_HOST
@@ -41,12 +43,13 @@ class MqttSubscriber:
         self.password = password or settings.MQTT_PASSWORD
         self.keepalive = keepalive
         self.environment = environment or settings.ENVIRONMENT
+        self.clean_session = clean_session
 
         self._is_running = False
         self._is_connected = False
         self._task: Optional[asyncio.Task] = None
         self._stop_event = asyncio.Event()
-        self._message_queue: asyncio.Queue = asyncio.Queue(maxsize=1000)
+        self._message_queue: asyncio.Queue = asyncio.Queue(maxsize=queue_size)
         self._worker_task: Optional[asyncio.Task] = None
 
         # Reconnect parameters
@@ -137,7 +140,10 @@ class MqttSubscriber:
                     username=self.username if self.username else None,
                     password=self.password if self.password else None,
                     keepalive=self.keepalive,
+                    clean_session=self.clean_session,
                 ) as client:
+                    # Enforce manual acknowledgement: suppress premature network-level PUBACK
+                    client._client.manual_ack_set(True)
                     self._is_connected = True
                     self.pipeline.metrics.last_connected_at = datetime.now(timezone.utc)
                     backoff = self._initial_backoff
@@ -150,13 +156,26 @@ class MqttSubscriber:
                         if not self._is_running or self._stop_event.is_set():
                             break
 
+                        # Explicit acknowledgement closure bound to message mid & qos
+                        ack_closure = (lambda m=message.mid, q=message.qos: client._client.ack(m, q)) if message.qos > 0 else None
+
                         # Enqueue message with backpressure
                         try:
-                            self._message_queue.put_nowait((str(message.topic), bytes(message.payload), message.qos))
+                            self._message_queue.put_nowait((
+                                str(message.topic),
+                                bytes(message.payload),
+                                message.qos,
+                                message.mid,
+                                ack_closure,
+                            ))
+                            self.pipeline.metrics.update_queue_high_water_mark(self._message_queue.qsize())
                         except asyncio.QueueFull:
-                            logger.warning("MQTT ingestion queue full (%d items); dropping message on '%s'",
-                                           self._message_queue.maxsize, message.topic)
+                            logger.warning(
+                                "MQTT ingestion queue full (%d items); dropping message on '%s'. Suppressing PUBACK.",
+                                self._message_queue.maxsize, message.topic,
+                            )
                             self.pipeline.metrics.record_rejected("QUEUE_FULL")
+                            self.pipeline.metrics.record_unacknowledged()
 
             except asyncio.CancelledError:
                 break
@@ -181,15 +200,29 @@ class MqttSubscriber:
         self._is_connected = False
 
     async def _worker_loop(self):
-        """Worker task consuming messages from queue and dispatching to pipeline."""
+        """Worker task consuming messages from queue, dispatching to pipeline, and acknowledging on durability."""
         while self._is_running and not self._stop_event.is_set():
             try:
                 item = await self._message_queue.get()
-                topic, payload, qos = item
+                topic, payload, qos, mid, ack_closure = item
                 try:
-                    await self.pipeline.ingest_message(topic, payload, qos=qos)
+                    result = await self.pipeline.ingest_message(topic, payload, qos=qos)
+                    # Critical acknowledgement boundary:
+                    # Send PUBACK only if durable processing completed (domain persist, duplicate, quarantine, or rejected)
+                    if result.status != "FAILED":
+                        if ack_closure:
+                            ack_closure()
+                            self.pipeline.metrics.record_acknowledged()
+                    else:
+                        # Transaction failure / database outage: SUPPRESS PUBACK
+                        logger.warning(
+                            "Message processing FAILED on topic '%s' (mid=%s). Suppressing PUBACK to preserve broker delivery guarantee.",
+                            topic, mid,
+                        )
+                        self.pipeline.metrics.record_unacknowledged()
                 except Exception as exc:
                     logger.error("Unhandled error ingesting message from queue: %s", exc, exc_info=True)
+                    self.pipeline.metrics.record_unacknowledged()
                 finally:
                     self._message_queue.task_done()
             except asyncio.CancelledError:

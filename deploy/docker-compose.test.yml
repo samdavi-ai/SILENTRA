@@ -1,0 +1,45 @@
+version: '3.8'
+
+# ==============================================================================
+# SILENTRA — Phase 5.3.3 Isolated Test Infrastructure
+# ==============================================================================
+# Dedicated local test infrastructure isolating test credentials and ports.
+# - PostgreSQL 16 on 15432
+# - Mosquitto 2.x on 18883
+# ==============================================================================
+
+services:
+  postgres-test:
+    image: postgres:16-alpine
+    container_name: silentra-postgres-test
+    environment:
+      POSTGRES_DB: silentra_test_db
+      POSTGRES_USER: silentra_test_user
+      POSTGRES_PASSWORD: silentra_test_password
+    ports:
+      - "15432:5432"
+    volumes:
+      - postgres_test_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U silentra_test_user -d silentra_test_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  mosquitto-test:
+    image: eclipse-mosquitto:2-alpine
+    container_name: silentra-mosquitto-test
+    ports:
+      - "18883:18883"
+    volumes:
+      - ./mosquitto/config/mosquitto.test.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/config/acl.test:/mosquitto/config/acl.test:ro
+      - ./mosquitto/config/passwd.test:/mosquitto/config/passwd.test:ro
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 18883 || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres_test_data:

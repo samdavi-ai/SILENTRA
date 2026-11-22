@@ -73,6 +73,9 @@ class TelemetryMetrics:
     authorization_failures: int = 0
     persistence_failures: int = 0
     quarantine_count: int = 0
+    messages_acknowledged: int = 0
+    messages_unacknowledged: int = 0
+    queue_high_water_mark: int = 0
     reconnect_attempts: int = 0
     last_connected_at: Optional[datetime] = None
     last_processed_at: Optional[datetime] = None
@@ -98,6 +101,16 @@ class TelemetryMetrics:
     def record_quarantine(self):
         self.quarantine_count += 1
 
+    def record_acknowledged(self):
+        self.messages_acknowledged += 1
+
+    def record_unacknowledged(self):
+        self.messages_unacknowledged += 1
+
+    def update_queue_high_water_mark(self, current_depth: int):
+        if current_depth > self.queue_high_water_mark:
+            self.queue_high_water_mark = current_depth
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "messages_received": self.messages_received,
@@ -108,6 +121,9 @@ class TelemetryMetrics:
             "authorization_failures": self.authorization_failures,
             "persistence_failures": self.persistence_failures,
             "quarantine_count": self.quarantine_count,
+            "messages_acknowledged": self.messages_acknowledged,
+            "messages_unacknowledged": self.messages_unacknowledged,
+            "queue_high_water_mark": self.queue_high_water_mark,
             "reconnect_attempts": self.reconnect_attempts,
             "last_connected_at": self.last_connected_at.isoformat() if self.last_connected_at else None,
             "last_processed_at": self.last_processed_at.isoformat() if self.last_processed_at else None,

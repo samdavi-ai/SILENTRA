@@ -13,6 +13,7 @@ passwd
 deploy/mosquitto/config/mosquitto.acl
 deploy/mosquitto/config/acl*
 !deploy/mosquitto/config/acl.example
+!deploy/mosquitto/config/acl.test
 *.acl
 
 # Certificates, Keys & Credentials

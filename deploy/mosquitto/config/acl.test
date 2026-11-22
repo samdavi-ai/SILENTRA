@@ -1,0 +1,31 @@
+# ==============================================================================
+# SILENTRA — Phase 5.3.3 Isolated Mosquitto Test Access Control List (ACL)
+# ==============================================================================
+
+# Backend Telemetry Ingestion Service Principal
+user srv_telemetry_ingestion
+topic read silentra/+/+/device/+/availability
+topic read silentra/+/+/device/+/heartbeat
+topic read silentra/+/+/device/+/diagnostics
+topic read silentra/+/+/seat/+/occupancy
+topic read silentra/+/+/gate/+/passage
+topic read silentra/+/+/zone/+/noise
+topic write silentra/+/+/device/+/cmd/#
+
+# Test Device A (Authorized for Seat FL01-ZNA-S001, Gate FL01-GATE-MAIN, Zone ZN-01A)
+user dev_esp32_dev_test_01
+topic write silentra/+/+/device/ESP32-DEV-TEST-01/availability
+topic write silentra/+/+/device/ESP32-DEV-TEST-01/heartbeat
+topic write silentra/+/+/device/ESP32-DEV-TEST-01/diagnostics
+topic write silentra/+/+/seat/FL01-ZNA-S001/occupancy
+topic write silentra/+/+/gate/FL01-GATE-MAIN/passage
+topic write silentra/+/+/zone/ZN-01A/noise
+topic read silentra/+/+/device/ESP32-DEV-TEST-01/cmd/#
+
+# Test Device B (Authorized for Seat FL01-ZNA-S002 only)
+user dev_esp32_dev_test_02
+topic write silentra/+/+/device/ESP32-DEV-TEST-02/availability
+topic write silentra/+/+/device/ESP32-DEV-TEST-02/heartbeat
+topic write silentra/+/+/device/ESP32-DEV-TEST-02/diagnostics
+topic write silentra/+/+/seat/FL01-ZNA-S002/occupancy
+topic read silentra/+/+/device/ESP32-DEV-TEST-02/cmd/#
