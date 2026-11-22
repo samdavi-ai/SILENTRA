@@ -1,0 +1,90 @@
+"""
+SILENTRA — Health and Readiness Diagnostic Endpoints
+"""
+import time
+from fastapi import APIRouter, status
+from fastapi.responses import JSONResponse
+from app.core.config import settings
+from app.db.session import check_database_connection
+from app.mqtt.client import check_mqtt_connection
+
+router = APIRouter(tags=["Health & Diagnostics"])
+
+# Record initialization time
+_START_TIME = time.time()
+
+
+@router.get("/health", summary="Application Process Health")
+async def get_health():
+    """
+    Returns application process status and uptime.
+    Note: A healthy application process indicates FastAPI is running,
+    but does NOT imply external service (DB, MQTT) readiness.
+    """
+    uptime_seconds = round(time.time() - _START_TIME, 2)
+    return {
+        "status": "healthy",
+        "app_name": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "environment": settings.ENVIRONMENT,
+        "app_mode": settings.APP_MODE.value,
+        "debug": settings.DEBUG,
+        "uptime_seconds": uptime_seconds,
+    }
+
+
+@router.get("/health/ready", summary="Database Readiness Probe")
+async def get_db_readiness():
+    """
+    Truthful PostgreSQL/Database readiness check.
+    Returns HTTP 200 if database query succeeds; HTTP 503 if unreachable.
+    """
+    is_connected, details = await check_database_connection()
+    if is_connected:
+        return {
+            "status": "ready",
+            "database": details,
+        }
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "status": "unhealthy",
+            "database": details,
+        },
+    )
+
+
+@router.get("/health/mqtt", summary="MQTT Broker Connectivity Probe")
+async def get_mqtt_health():
+    """
+    Truthful Mosquitto MQTT broker reachability check.
+    Returns HTTP 200 if socket responds; HTTP 503 if unreachable.
+    """
+    is_connected, details = await check_mqtt_connection()
+    if is_connected:
+        return {
+            "status": "ready",
+            "mqtt": details,
+        }
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "status": "unhealthy",
+            "mqtt": details,
+        },
+    )
+
+
+@router.get("/system/health", summary="Legacy System Health Alias")
+async def get_system_health():
+    """
+    Backwards-compatible endpoint for existing tests and client monitors.
+    """
+    return {
+        "status": "healthy",
+        "app_name": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "environment": settings.ENVIRONMENT,
+        "app_mode": settings.APP_MODE.value,
+        "sqlite_fallback": settings.USE_SQLITE_FALLBACK,
+    }

@@ -51,19 +51,21 @@ LIBRARY_SEATING/
 ├── backend/                  # FastAPI backend, async DB models, MQTT consumer
 │   ├── app/
 │   │   ├── api/              # REST & WebSocket endpoints
-│   │   ├── core/             # Configuration, logging, security
-│   │   ├── db/               # SQLAlchemy async engine & base
-│   │   ├── models/           # 12 core relational entities
-│   │   ├── mqtt/             # Mosquitto broker client & handlers
+│   │   │   └── routes/       # Health & diagnostics endpoints
+│   │   ├── core/             # Configuration, logging, settings
+│   │   ├── db/               # SQLAlchemy async engine, session & ping probes
+│   │   ├── models/           # Declarative base & future entity models
+│   │   ├── mqtt/             # Mosquitto broker socket & connection probes
 │   │   ├── schemas/          # Pydantic v2 validation schemas
 │   │   └── services/         # State machine, acoustic analyzer, simulator
-│   ├── alembic/              # Database migration versions
-│   ├── Dockerfile
-│   └── requirements.txt
+│   ├── alembic/              # Database migration configuration & versions
+│   ├── tests/                # Automated pytest backend test suite
+│   ├── Dockerfile            # Multi-stage production container build
+│   └── requirements.txt      # Python dependencies
 ├── frontend/                 # React 18/19 + TypeScript + Vite + Tailwind CSS SPA
 │   ├── src/
 │   │   ├── components/       # Layout (Header, HorizontalNav), common badges & cards
-│   │   ├── features/         # Overview dashboard, Library view, Settings, etc.
+│   │   ├── features/         # Overview, Library view, Noise Monitoring, Alerts
 │   │   ├── data/             # Strict hardware vs demo data provider
 │   │   ├── store/            # Zustand reactive state store
 │   │   └── types/            # Strict TypeScript domain interfaces
@@ -76,12 +78,7 @@ LIBRARY_SEATING/
 │   └── esp32/
 │       ├── src/              # Breakbeam, microswitch, INMP441, OLED, buzzer
 │       └── platformio.ini
-├── docs/                     # Specifications & Architecture
-│   ├── architecture.md       # Full architectural breakdown
-│   ├── database-schema.md    # ER diagram & 12 entity catalog
-│   ├── mqtt-specification.md # Topic taxonomy & JSON schemas
-│   ├── api-specification.md  # REST & WebSocket API specification
-│   └── roadmap.md            # Phased implementation plan
+├── docs/                     # Specifications & Architecture reports
 ├── deploy/                   # Mosquitto and container configs
 ├── docker-compose.yml        # Orchestration (DB, MQTT, Backend, Frontend)
 ├── .env.example              # Environment variables template
@@ -98,10 +95,57 @@ LIBRARY_SEATING/
 - [MQTT Protocol & Payload Specification](file:///c:/Users/Beenit/OneDrive/Desktop/LIBRARY_SEATING/docs/mqtt-specification.md)
 - [REST API & WebSocket Specification](file:///c:/Users/Beenit/OneDrive/Desktop/LIBRARY_SEATING/docs/api-specification.md)
 - [Implementation Roadmap](file:///c:/Users/Beenit/OneDrive/Desktop/LIBRARY_SEATING/docs/roadmap.md)
+- [Phase 5.0: Backend Foundation & Infrastructure Report](file:///c:/Users/Beenit/OneDrive/Desktop/LIBRARY_SEATING/docs/phase5-0-backend-infrastructure-report.md)
 
 ---
 
-## 6. Frontend Quickstart (Phase 1)
+## 6. Backend Quickstart (Phase 5.0)
+
+The backend is built with FastAPI, async SQLAlchemy 2.0, and Pydantic v2 located in `backend/`.
+
+### Local Setup & Testing:
+
+```bash
+# 1. Navigate to the backend directory
+cd backend
+
+# 2. Create and activate a virtual environment
+python -m venv .venv
+# Windows:
+.venv\Scripts\activate
+# Linux/macOS:
+source .venv/bin/activate
+
+# 3. Install dependencies
+pip install -r requirements.txt
+
+# 4. Run automated test suite
+pytest -v tests
+
+# 5. Start development API server
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+### Docker Compose Orchestration:
+
+```bash
+# Build and launch all infrastructure services (PostgreSQL 16, Mosquitto 2.0, Backend, Frontend):
+docker compose up -d
+
+# Check service logs:
+docker compose logs -f backend
+```
+
+### Diagnostic Probes & API Health:
+
+- `GET /api/v1/health`: Truthful application process status, uptime, mode, and version.
+- `GET /api/v1/health/ready`: Database readiness probe (`SELECT 1`). Returns HTTP 200 on success, HTTP 503 if unreachable.
+- `GET /api/v1/health/mqtt`: Mosquitto MQTT broker reachability probe. Returns HTTP 200 on success, HTTP 503 if unreachable.
+- `GET /api/v1/system/health`: Backwards-compatible system health alias.
+
+---
+
+## 7. Frontend Quickstart
 
 The frontend is a Vite + React + TypeScript single-page application located in `frontend/`.
 
@@ -115,6 +159,9 @@ npm install
 # 3. Run development server (accessible at http://localhost:5173)
 npm run dev
 
-# 4. Typecheck and build production bundle
+# 4. Run test suite
+npm test
+
+# 5. Typecheck and build production bundle
 npm run build
 ```

@@ -13,11 +13,11 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-silentra_password}
       POSTGRES_DB: ${POSTGRES_DB:-silentra_db}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U silentra_user -d silentra_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-silentra_user} -d ${POSTGRES_DB:-silentra_db}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -32,8 +32,8 @@ services:
     container_name: silentra_mqtt
     restart: unless-stopped
     ports:
-      - "1883:1883"   # Standard MQTT port for ESP32 and Backend
-      - "9001:9001"   # MQTT over WebSockets
+      - "${MQTT_BROKER_PORT:-1883}:1883"   # Standard MQTT TCP port for ESP32 & Backend
+      - "9001:9001"                         # MQTT over WebSockets
     volumes:
       - ./deploy/mosquitto/config:/mosquitto/config
       - mosquitto_data:/mosquitto/data
@@ -42,7 +42,7 @@ services:
       - silentra_network
 
   # ==============================================================================
-  # Backend API & IoT Ingestion: FastAPI + AsyncPG + asyncio MQTT
+  # Backend API & Ingestion Engine: FastAPI + AsyncPG + asyncio MQTT
   # ==============================================================================
   backend:
     build:
@@ -63,7 +63,7 @@ services:
       - APP_MODE=${APP_MODE:-HYBRID}
       - USE_SQLITE_FALLBACK=false
     ports:
-      - "8000:8000"
+      - "${BACKEND_PORT:-8000}:8000"
     volumes:
       - ./backend:/app
     networks:
@@ -87,9 +87,13 @@ services:
 
 volumes:
   pgdata:
+    name: silentra_pgdata
   mosquitto_data:
+    name: silentra_mosquitto_data
   mosquitto_log:
+    name: silentra_mosquitto_log
 
 networks:
   silentra_network:
+    name: silentra_network
     driver: bridge
