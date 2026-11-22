@@ -271,6 +271,7 @@ export function estimateZoneAcousticReading(
     timestamp,
     dataOrigin: 'ESTIMATED',
     calibrationStatus: 'DERIVED',
+    isVerifiedSpl: false, // Spatial propagation estimates are uncalibrated models
     confidence: 0.85,
     notes: `Spatial acoustic propagation estimate at centroid of ${zone.name}`,
   };

@@ -26,8 +26,10 @@ export const INITIAL_ACOUSTIC_SOURCES: AcousticSource[] = [
     calibrationStatus: 'UNCALIBRATED',
     sourceStatus: 'STANDBY',
     referenceDistanceMeters: 1.0,
-    label: 'ESP32 INMP441 Hardware Microphone #1',
-    description: 'Physical I2S MEMS microphone module attached to ESP32 DevKit V1 on GPIO 18/19/21. Monitored in Zone ZN-01A (Uncalibrated Standby).',
+    isVerifiedSpl: false, // Uncalibrated physical sensor cannot claim verified dB SPL
+    pinoutVerificationStatus: 'UNVERIFIED', // Documented as GPIO 18/19/21; bench test & I2C/I2S conflict check pending
+    label: 'ESP32 INMP441 Hardware Microphone #1 (Pinout UNVERIFIED)',
+    description: 'Physical I2S MEMS microphone module attached to ESP32 DevKit V1 prototype. Documented wiring: SCK=GPIO18, WS=GPIO19, SD=GPIO21. PIN CONFIGURATION STATUS: UNVERIFIED (Pending physical bench test & I2C/I2S bus conflict validation; standard ESP32 Wire.begin() defaults SDA to GPIO 21 which conflicts with I2S SD unless custom Wire.begin(22, 23) is explicitly initialized in firmware). Monitored in Zone ZN-01A (Uncalibrated Standby).',
   },
 
   // ==============================================================================

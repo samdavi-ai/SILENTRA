@@ -82,6 +82,47 @@ describe('Spatial Acoustic Propagation & Geometry Engine', () => {
     assert.ok(attenuationDb >= 16.0, `Expected at least 16.0 dB partition attenuation, got ${attenuationDb}`);
   });
 
+  test('4b. Multiple wall intersections and cumulative attenuation cap (maxCumulativeAttenuationDb)', () => {
+    // Ray from Collaborative Pod 2 (X=32, Y=18) to Circulation Office (X=5, Y=2)
+    // Crosses: Glass wall (Y=13.5), Partition wall (Y=4.5), and diagonal corridor
+    const source = { x: 32.0, y: 18.0 };
+    const receiver = { x: 5.0, y: 2.0 };
+
+    const hitWalls = findIntersectingWalls(source, receiver, FLOOR_1_CAD_DATA.walls);
+    assert.ok(hitWalls.length >= 2, `Ray must cross at least 2 walls, found ${hitWalls.length}`);
+
+    // Compute cumulative attenuation
+    const multiWallLoss = computeRayWallAttenuation(
+      source,
+      receiver,
+      FLOOR_1_CAD_DATA.walls,
+      DEFAULT_WALL_ATTENUATION_CONFIG
+    );
+    assert.ok(multiWallLoss >= 26.0, `Multi-wall loss must be >= 26 dB (glass 10 + partition 16), got ${multiWallLoss}`);
+
+    // Test cumulative attenuation cap with synthetic high-loss walls
+    const syntheticWalls = [
+      { id: 'w1', startX: 0, startY: 10, endX: 20, endY: 10, thickness: 0.3, wallType: 'EXTERIOR' as const },
+      { id: 'w2', startX: 0, startY: 12, endX: 20, endY: 12, thickness: 0.3, wallType: 'EXTERIOR' as const },
+    ];
+    // Each exterior wall is 35 dB -> sum = 70 dB, but capped at maxCumulativeAttenuationDb (50.0 dB)
+    const cappedLoss = computeRayWallAttenuation(
+      { x: 10, y: 5 },
+      { x: 10, y: 15 },
+      syntheticWalls,
+      DEFAULT_WALL_ATTENUATION_CONFIG
+    );
+    assert.strictEqual(cappedLoss, 50.0, 'Cumulative wall attenuation must be capped at 50.0 dB to account for acoustic flanking paths');
+  });
+
+  test('4c. Wall attenuation coefficients are qualified as PROVISIONAL_ASSUMPTION', () => {
+    assert.strictEqual(DEFAULT_WALL_ATTENUATION_CONFIG.classification.GLASS, 'PROVISIONAL_ASSUMPTION');
+    assert.strictEqual(DEFAULT_WALL_ATTENUATION_CONFIG.classification.PARTITION, 'PROVISIONAL_ASSUMPTION');
+    assert.strictEqual(DEFAULT_WALL_ATTENUATION_CONFIG.classification.INTERIOR, 'PROVISIONAL_ASSUMPTION');
+    assert.strictEqual(DEFAULT_WALL_ATTENUATION_CONFIG.classification.EXTERIOR, 'PROVISIONAL_ASSUMPTION');
+    assert.ok(DEFAULT_WALL_ATTENUATION_CONFIG.qualificationNotes.includes('PROVISIONAL MODELING ASSUMPTIONS'));
+  });
+
   test('5. Single source spatial estimation accounts for distance decay and barriers', () => {
     const demoCollabSource = INITIAL_ACOUSTIC_SOURCES.find((s) => s.sourceId === 'src-demo-collab-01')!;
     assert.ok(demoCollabSource, 'demoCollabSource must exist');
@@ -128,6 +169,8 @@ describe('Spatial Acoustic Propagation & Geometry Engine', () => {
     assert.strictEqual(hwMic.dataOrigin, 'HARDWARE');
     assert.strictEqual(hwMic.calibrationStatus, 'UNCALIBRATED', 'Physical INMP441 must be marked UNCALIBRATED');
     assert.strictEqual(hwMic.sourceStatus, 'STANDBY');
+    assert.strictEqual(hwMic.isVerifiedSpl, false, 'Uncalibrated hardware mic cannot claim verified dB SPL');
+    assert.strictEqual(hwMic.pinoutVerificationStatus, 'UNVERIFIED', 'Hardware mic pinout must be marked UNVERIFIED pending bench testing');
 
     // 2. Demo sources
     const demoSources = INITIAL_ACOUSTIC_SOURCES.filter((s) => s.dataOrigin === 'DEMO');
@@ -152,6 +195,7 @@ describe('Spatial Acoustic Propagation & Geometry Engine', () => {
     assert.strictEqual(reading.dataOrigin, 'ESTIMATED');
     assert.strictEqual(reading.calibrationStatus, 'DERIVED');
     assert.strictEqual(reading.measuredDb, null, 'Estimated reading measuredDb MUST be null');
+    assert.strictEqual(reading.isVerifiedSpl, false, 'Estimated reading cannot claim verified SPL');
     assert.ok(reading.estimatedDb !== null && Number.isFinite(reading.estimatedDb), 'Estimated reading must have finite estimatedDb');
   });
 

@@ -114,6 +114,7 @@ export function computeSpatialAcousticGrid(
       timestamp,
       dataOrigin: 'ESTIMATED',
       calibrationStatus: 'DERIVED',
+      isVerifiedSpl: false, // Grid cell estimates are uncalibrated models
     });
   }
 

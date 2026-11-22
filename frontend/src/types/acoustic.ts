@@ -7,6 +7,8 @@
  * - ESTIMATED: Values produced by spatial acoustic propagation model.
  * - Measured and estimated values are NEVER mixed.
  * - Uncalibrated sensors are explicitly flagged as UNCALIBRATED.
+ * - Wall attenuation coefficients are qualified by source (PROVISIONAL until calibrated).
+ * - Alerts implement dual-threshold hysteresis (trigger + recovery) to eliminate chattering.
  */
 
 import { WallType } from './spatial.ts';
@@ -38,6 +40,24 @@ export type AlertAcknowledgementStatus =
   | 'ACKNOWLEDGED' 
   | 'RESOLVED';
 
+export type AttenuationSourceClassification = 
+  | 'MEASURED' 
+  | 'MANUFACTURER_SPECIFIED' 
+  | 'LITERATURE_DERIVED' 
+  | 'PROVISIONAL_ASSUMPTION';
+
+/**
+ * Calibration metadata required before any reading can claim calibrated dB SPL status.
+ */
+export interface CalibrationMetadata {
+  calibrationDate?: string;
+  calibratorModel?: string; // e.g. "Class 1 Acoustic Calibrator (94.0 dB @ 1 kHz)"
+  calibratorSerial?: string;
+  referenceSoundLevelDb?: number; // Reference SPL level (e.g. 94.0 dB)
+  rawAdcOffsetDb?: number; // Sensitivity offset calibrated in dB
+  calibratedBy?: string;
+}
+
 /**
  * Physical or simulated acoustic emitter or measurement point
  */
@@ -47,14 +67,17 @@ export interface AcousticSource {
   zoneId: string;
   x: number; // World X in metric meters from floor origin
   y: number; // World Y in metric meters from floor origin
-  measurementLevelDb: number; // Reference Sound Pressure Level in dB SPL (at reference distance, typically 1.0m)
+  measurementLevelDb: number; // Reference Sound Pressure Level in dB (at reference distance, typically 1.0m)
   measurementTimestamp: string; // ISO 8601 string
   dataOrigin: 'HARDWARE' | 'DEMO';
   calibrationStatus: CalibrationStatus;
   sourceStatus: AcousticSourceStatus;
+  isVerifiedSpl?: boolean; // Strictly false if UNCALIBRATED or SYNTHETIC
+  calibrationMetadata?: CalibrationMetadata;
   referenceDistanceMeters?: number; // Distance at which measurementLevelDb was established (default: 1.0m)
   label?: string;
   description?: string;
+  pinoutVerificationStatus?: 'VERIFIED' | 'UNVERIFIED'; // Documented wiring verification status
 }
 
 /**
@@ -75,6 +98,8 @@ export interface AcousticReading {
   timestamp: string; // ISO 8601 string
   dataOrigin: AcousticDataOrigin;
   calibrationStatus: CalibrationStatus;
+  isVerifiedSpl: boolean; // Strictly false if UNCALIBRATED, SYNTHETIC, or DERIVED
+  calibrationMetadata?: CalibrationMetadata;
   confidence?: number; // 0.0 to 1.0 confidence score
   notes?: string;
 }
@@ -86,17 +111,22 @@ export interface WallAttenuationConfiguration {
   defaultAttenuationDb: number;
   byWallType: Record<WallType, number>;
   maxCumulativeAttenuationDb?: number; // Maximum transmission loss before flanking paths dominate (default: 50.0 dB)
+  classification: Record<WallType, AttenuationSourceClassification>;
+  qualificationNotes: string;
 }
 
 /**
- * Zone-specific acoustic thresholds and policy
+ * Zone-specific acoustic thresholds and hysteresis policy
  */
 export interface AcousticZoneConfiguration {
   zoneId: string;
   zoneCode: string;
-  warningThresholdDb: number;
-  criticalThresholdDb: number;
-  requiredExceedanceDurationMs: number;
+  warningThresholdDb: number; // Warning Trigger Threshold (e.g. 55.0 dB)
+  warningRecoveryThresholdDb: number; // Warning Recovery Threshold (e.g. 52.0 dB) - must drop below this to clear
+  criticalThresholdDb: number; // Critical Trigger Threshold (e.g. 60.0 dB)
+  criticalRecoveryThresholdDb: number; // Critical Recovery Threshold (e.g. 58.0 dB) - must drop below this to de-escalate
+  requiredExceedanceDurationMs: number; // Sustained duration above trigger required to activate (e.g. 3000 ms)
+  requiredRecoveryDurationMs: number; // Sustained duration below recovery required to resolve/de-escalate (e.g. 2000 ms)
   ambientNoiseFloorDb: number;
   wallAttenuationConfiguration: WallAttenuationConfiguration;
 }

@@ -1,14 +1,16 @@
 /**
- * SILENTRA — Acoustic Alert Evaluation Engine
+ * SILENTRA — Acoustic Alert Evaluation Engine with Hysteresis
  * 
- * Deterministic Noise Violation Evaluator:
- * - Evaluates acoustic readings against zone thresholds (Warning & Critical).
- * - Enforces continuous duration requirements before triggering alerts.
- * - Resets duration counters when readings fall below threshold.
- * - Prevents duplicate alerts for the same ongoing continuous violation event.
- * - Tracks alert lifecycle (UNACKNOWLEDGED -> ACKNOWLEDGED -> RESOLVED).
+ * Deterministic Noise Violation Evaluator with Hysteresis:
+ * - Dual-threshold state machine:
+ *     - Warning: Trigger at warningThresholdDb (e.g. 55 dB), Recovery at warningRecoveryThresholdDb (e.g. 52 dB).
+ *     - Critical: Trigger at criticalThresholdDb (e.g. 60 dB), Recovery at criticalRecoveryThresholdDb (e.g. 58 dB).
+ * - Enforces continuous exceedance duration before triggering (suppressing transient spikes).
+ * - Enforces continuous recovery duration before resolving or de-escalating (preventing chattering/flapping).
+ * - Deadband stability: Fluctuations between recovery and trigger thresholds maintain active state.
+ * - Canonical alert ID preservation across continuous event lifecycle (escalation, deadband updates, de-escalation).
+ * - Preserves acknowledgement status (ACKNOWLEDGED alerts remain acknowledged until recovered).
  * - Preserves data origin (HARDWARE vs DEMO vs ESTIMATED).
- * - Zero alerts from static or isolated spikes that do not meet the duration requirement.
  */
 
 import { 
@@ -25,6 +27,8 @@ export interface ZoneAlertState {
   currentAlertLevel: 'NORMAL' | AlertLevel;
   exceedanceStartTimestampMs: number | null;
   exceedanceDurationMs: number;
+  recoveryStartTimestampMs: number | null;
+  recoveryDurationMs: number;
   activeAlert: AcousticAlert | null;
   lastObservedDb: number;
   dataOrigin: AcousticDataOrigin;
@@ -106,6 +110,8 @@ export class AcousticAlertEngine {
         state.currentAlertLevel = 'NORMAL';
         state.exceedanceStartTimestampMs = null;
         state.exceedanceDurationMs = 0;
+        state.recoveryStartTimestampMs = null;
+        state.recoveryDurationMs = 0;
         return true;
       }
     }
@@ -113,19 +119,14 @@ export class AcousticAlertEngine {
   }
 
   /**
-   * Deterministically evaluate a single acoustic reading against its zone configuration.
-   * 
-   * Returns:
-   * - Triggered or updated AcousticAlert if threshold and duration criteria are met.
-   * - Resolved AcousticAlert if an ongoing alert was closed because level fell below threshold.
-   * - null if normal operating conditions or duration threshold not yet reached.
+   * Deterministically evaluate an acoustic reading with full dual-threshold hysteresis.
    */
   public evaluateReading(
     reading: AcousticReading,
     config: AcousticZoneConfiguration,
     currentTimestampMs: number
   ): AcousticAlert | null {
-    // Strict data provenance check: reading must have either measuredDb or estimatedDb
+    // Strict data provenance check
     const observedDb = reading.measuredDb !== null ? reading.measuredDb : reading.estimatedDb;
     if (observedDb === null || !Number.isFinite(observedDb)) {
       return null;
@@ -140,6 +141,8 @@ export class AcousticAlertEngine {
         currentAlertLevel: 'NORMAL',
         exceedanceStartTimestampMs: null,
         exceedanceDurationMs: 0,
+        recoveryStartTimestampMs: null,
+        recoveryDurationMs: 0,
         activeAlert: null,
         lastObservedDb: observedDb,
         dataOrigin: reading.dataOrigin,
@@ -152,95 +155,250 @@ export class AcousticAlertEngine {
     state.dataOrigin = reading.dataOrigin;
     state.lastEvaluationTimestampMs = currentTimestampMs;
 
-    // Determine target violation severity based on zone thresholds
-    let targetLevel: 'NORMAL' | AlertLevel = 'NORMAL';
-    let targetThresholdDb = config.warningThresholdDb;
+    // Derived thresholds with safe defaults
+    const warnTrigger = config.warningThresholdDb;
+    const warnRecovery = config.warningRecoveryThresholdDb ?? (warnTrigger - 3.0);
+    const critTrigger = config.criticalThresholdDb;
+    const critRecovery = config.criticalRecoveryThresholdDb ?? (critTrigger - 2.0);
+    const requiredExceedanceMs = config.requiredExceedanceDurationMs;
+    const requiredRecoveryMs = config.requiredRecoveryDurationMs ?? 2000;
 
-    if (observedDb >= config.criticalThresholdDb) {
-      targetLevel = 'CRITICAL';
-      targetThresholdDb = config.criticalThresholdDb;
-    } else if (observedDb >= config.warningThresholdDb) {
-      targetLevel = 'WARNING';
-      targetThresholdDb = config.warningThresholdDb;
-    }
+    // ==============================================================================
+    // STATE 1: CURRENTLY NORMAL (No Active Alert)
+    // ==============================================================================
+    if (state.currentAlertLevel === 'NORMAL') {
+      state.recoveryStartTimestampMs = null;
+      state.recoveryDurationMs = 0;
 
-    // CASE 1: Level is below warning threshold (Normal state)
-    if (targetLevel === 'NORMAL') {
+      if (observedDb >= critTrigger) {
+        // Exceeds critical trigger
+        if (state.exceedanceStartTimestampMs === null) {
+          state.exceedanceStartTimestampMs = currentTimestampMs;
+          state.exceedanceDurationMs = 0;
+        } else {
+          state.exceedanceDurationMs = Math.max(0, currentTimestampMs - state.exceedanceStartTimestampMs);
+        }
+
+        if (state.exceedanceDurationMs >= requiredExceedanceMs) {
+          // Trigger CRITICAL alert
+          return this.createAlert(state, config, 'CRITICAL', critTrigger, observedDb, currentTimestampMs, reading.dataOrigin);
+        }
+        return null;
+      }
+
+      if (observedDb >= warnTrigger) {
+        // Exceeds warning trigger
+        if (state.exceedanceStartTimestampMs === null) {
+          state.exceedanceStartTimestampMs = currentTimestampMs;
+          state.exceedanceDurationMs = 0;
+        } else {
+          state.exceedanceDurationMs = Math.max(0, currentTimestampMs - state.exceedanceStartTimestampMs);
+        }
+
+        if (state.exceedanceDurationMs >= requiredExceedanceMs) {
+          // Trigger WARNING alert
+          return this.createAlert(state, config, 'WARNING', warnTrigger, observedDb, currentTimestampMs, reading.dataOrigin);
+        }
+        return null;
+      }
+
+      // Below warning trigger: reset exceedance timer
       state.exceedanceStartTimestampMs = null;
       state.exceedanceDurationMs = 0;
-      state.currentAlertLevel = 'NORMAL';
+      return null;
+    }
 
-      // If an alert was active, resolve it
+    // ==============================================================================
+    // STATE 2: CURRENTLY IN WARNING
+    // ==============================================================================
+    if (state.currentAlertLevel === 'WARNING') {
+      // Check 2A: Escalation to CRITICAL
+      if (observedDb >= critTrigger) {
+        state.recoveryStartTimestampMs = null;
+        state.recoveryDurationMs = 0;
+
+        if (state.exceedanceStartTimestampMs === null) {
+          state.exceedanceStartTimestampMs = currentTimestampMs;
+          state.exceedanceDurationMs = 0;
+        } else {
+          state.exceedanceDurationMs = Math.max(0, currentTimestampMs - state.exceedanceStartTimestampMs);
+        }
+
+        if (state.exceedanceDurationMs >= requiredExceedanceMs && state.activeAlert) {
+          // Escalate existing alert to CRITICAL
+          state.currentAlertLevel = 'CRITICAL';
+          state.activeAlert.alertLevel = 'CRITICAL';
+          state.activeAlert.thresholdDb = critTrigger;
+          state.activeAlert.observedDb = observedDb;
+          state.activeAlert.durationMs = currentTimestampMs - new Date(state.activeAlert.startTimestamp).getTime();
+          state.activeAlert.notes = `Escalated to CRITICAL after sustained exceedance (${state.exceedanceDurationMs}ms)`;
+          return state.activeAlert;
+        }
+
+        // Updating in warning while tracking critical threshold
+        if (state.activeAlert) {
+          state.activeAlert.observedDb = observedDb;
+          state.activeAlert.durationMs = currentTimestampMs - new Date(state.activeAlert.startTimestamp).getTime();
+        }
+        return state.activeAlert;
+      }
+
+      // Check 2B: Full Recovery below warning recovery threshold
+      if (observedDb <= warnRecovery) {
+        state.exceedanceStartTimestampMs = null;
+        state.exceedanceDurationMs = 0;
+
+        if (state.recoveryStartTimestampMs === null) {
+          state.recoveryStartTimestampMs = currentTimestampMs;
+          state.recoveryDurationMs = 0;
+        } else {
+          state.recoveryDurationMs = Math.max(0, currentTimestampMs - state.recoveryStartTimestampMs);
+        }
+
+        if (state.recoveryDurationMs >= requiredRecoveryMs && state.activeAlert) {
+          // Sustained recovery duration satisfied -> Resolve alert
+          return this.resolveActiveAlert(state, currentTimestampMs);
+        }
+
+        // In recovery countdown: maintain active alert
+        if (state.activeAlert) {
+          state.activeAlert.observedDb = observedDb;
+          state.activeAlert.durationMs = currentTimestampMs - new Date(state.activeAlert.startTimestamp).getTime();
+        }
+        return state.activeAlert;
+      }
+
+      // Check 2C: Hysteresis Deadband (warnRecovery < observedDb < critTrigger)
+      // Level is fluctuating between 52 dB and 60 dB. IT REMAINS IN WARNING!
+      state.recoveryStartTimestampMs = null;
+      state.recoveryDurationMs = 0;
       if (state.activeAlert) {
-        const resolvedAlert = state.activeAlert;
-        resolvedAlert.acknowledgementStatus = 'RESOLVED';
-        resolvedAlert.resolvedAt = new Date(currentTimestampMs).toISOString();
-        resolvedAlert.durationMs = Math.max(
-          resolvedAlert.durationMs,
-          currentTimestampMs - new Date(resolvedAlert.startTimestamp).getTime()
-        );
-        this.alertHistory.push({ ...resolvedAlert });
-        state.activeAlert = null;
-        return resolvedAlert;
+        state.activeAlert.observedDb = observedDb;
+        state.activeAlert.durationMs = currentTimestampMs - new Date(state.activeAlert.startTimestamp).getTime();
       }
-
-      return null;
-    }
-
-    // CASE 2: Level is in violation (WARNING or CRITICAL)
-    if (state.exceedanceStartTimestampMs === null) {
-      // First tick of exceedance
-      state.exceedanceStartTimestampMs = currentTimestampMs;
-      state.exceedanceDurationMs = 0;
-    } else {
-      // Continuous exceedance
-      state.exceedanceDurationMs = Math.max(0, currentTimestampMs - state.exceedanceStartTimestampMs);
-    }
-
-    // Check if continuous exceedance duration satisfies the required threshold
-    const durationSatisfied = state.exceedanceDurationMs >= config.requiredExceedanceDurationMs;
-
-    if (!durationSatisfied) {
-      // Sustained condition not met yet: suppress false alarm from transient noise
-      return null;
-    }
-
-    // Duration is satisfied: emit or update alert
-    state.currentAlertLevel = targetLevel;
-
-    if (state.activeAlert) {
-      // PREVENT DUPLICATES: Update existing continuous alert
-      state.activeAlert.observedDb = observedDb;
-      state.activeAlert.durationMs = state.exceedanceDurationMs;
-      state.activeAlert.dataOrigin = reading.dataOrigin;
-
-      // Handle escalation from WARNING to CRITICAL
-      if (targetLevel === 'CRITICAL' && state.activeAlert.alertLevel === 'WARNING') {
-        state.activeAlert.alertLevel = 'CRITICAL';
-        state.activeAlert.thresholdDb = config.criticalThresholdDb;
-        state.activeAlert.notes = `Escalated to CRITICAL after sustained exceedance (${state.exceedanceDurationMs}ms)`;
-      }
-
       return state.activeAlert;
     }
 
-    // Create new continuous alert for this event
-    const startIso = new Date(state.exceedanceStartTimestampMs).toISOString();
-    const newAlert: AcousticAlert = {
-      alertId: `alert-${config.zoneId}-${state.exceedanceStartTimestampMs}`,
+    // ==============================================================================
+    // STATE 3: CURRENTLY IN CRITICAL
+    // ==============================================================================
+    if (state.currentAlertLevel === 'CRITICAL') {
+      // Check 3A: Direct full recovery below warning recovery threshold
+      if (observedDb <= warnRecovery) {
+        state.exceedanceStartTimestampMs = null;
+        state.exceedanceDurationMs = 0;
+
+        if (state.recoveryStartTimestampMs === null) {
+          state.recoveryStartTimestampMs = currentTimestampMs;
+          state.recoveryDurationMs = 0;
+        } else {
+          state.recoveryDurationMs = Math.max(0, currentTimestampMs - state.recoveryStartTimestampMs);
+        }
+
+        if (state.recoveryDurationMs >= requiredRecoveryMs && state.activeAlert) {
+          return this.resolveActiveAlert(state, currentTimestampMs);
+        }
+
+        if (state.activeAlert) {
+          state.activeAlert.observedDb = observedDb;
+          state.activeAlert.durationMs = currentTimestampMs - new Date(state.activeAlert.startTimestamp).getTime();
+        }
+        return state.activeAlert;
+      }
+
+      // Check 3B: De-escalation from CRITICAL to WARNING (below critRecovery and above warnRecovery)
+      if (observedDb <= critRecovery) {
+        if (state.recoveryStartTimestampMs === null) {
+          state.recoveryStartTimestampMs = currentTimestampMs;
+          state.recoveryDurationMs = 0;
+        } else {
+          state.recoveryDurationMs = Math.max(0, currentTimestampMs - state.recoveryStartTimestampMs);
+        }
+
+        if (state.recoveryDurationMs >= requiredRecoveryMs && state.activeAlert) {
+          // De-escalate to WARNING
+          state.currentAlertLevel = 'WARNING';
+          state.activeAlert.alertLevel = 'WARNING';
+          state.activeAlert.thresholdDb = warnTrigger;
+          state.activeAlert.observedDb = observedDb;
+          state.activeAlert.durationMs = currentTimestampMs - new Date(state.activeAlert.startTimestamp).getTime();
+          state.activeAlert.notes = `De-escalated to WARNING after sustained recovery (${state.recoveryDurationMs}ms <= ${critRecovery} dB)`;
+          state.recoveryStartTimestampMs = null;
+          state.recoveryDurationMs = 0;
+          return state.activeAlert;
+        }
+
+        if (state.activeAlert) {
+          state.activeAlert.observedDb = observedDb;
+          state.activeAlert.durationMs = currentTimestampMs - new Date(state.activeAlert.startTimestamp).getTime();
+        }
+        return state.activeAlert;
+      }
+
+      // Check 3C: Critical Deadband (critRecovery < observedDb)
+      // Small fluctuations near critical threshold maintain CRITICAL state
+      state.recoveryStartTimestampMs = null;
+      state.recoveryDurationMs = 0;
+      if (state.activeAlert) {
+        state.activeAlert.observedDb = observedDb;
+        state.activeAlert.durationMs = currentTimestampMs - new Date(state.activeAlert.startTimestamp).getTime();
+      }
+      return state.activeAlert;
+    }
+
+    return null;
+  }
+
+  /**
+   * Helper: instantiate and register a new alert.
+   */
+  private createAlert(
+    state: ZoneAlertState,
+    config: AcousticZoneConfiguration,
+    level: AlertLevel,
+    thresholdDb: number,
+    observedDb: number,
+    currentTimestampMs: number,
+    dataOrigin: AcousticDataOrigin
+  ): AcousticAlert {
+    const startMs = state.exceedanceStartTimestampMs ?? currentTimestampMs;
+    const alert: AcousticAlert = {
+      alertId: `alert-${config.zoneId}-${startMs}`,
       zoneId: config.zoneId,
       zoneCode: config.zoneCode,
-      alertLevel: targetLevel,
-      thresholdDb: targetThresholdDb,
+      alertLevel: level,
+      thresholdDb,
       observedDb,
-      startTimestamp: startIso,
-      durationMs: state.exceedanceDurationMs,
-      dataOrigin: reading.dataOrigin,
+      startTimestamp: new Date(startMs).toISOString(),
+      durationMs: Math.max(0, currentTimestampMs - startMs),
+      dataOrigin,
       acknowledgementStatus: 'UNACKNOWLEDGED',
-      notes: `Sustained noise exceedance in ${config.zoneCode} (${state.exceedanceDurationMs}ms >= ${config.requiredExceedanceDurationMs}ms threshold)`,
+      notes: `Sustained noise violation in ${config.zoneCode} (${state.exceedanceDurationMs}ms >= ${config.requiredExceedanceDurationMs}ms threshold)`,
     };
 
-    state.activeAlert = newAlert;
-    return newAlert;
+    state.currentAlertLevel = level;
+    state.activeAlert = alert;
+    return alert;
+  }
+
+  /**
+   * Helper: resolve an active alert and return it.
+   */
+  private resolveActiveAlert(state: ZoneAlertState, currentTimestampMs: number): AcousticAlert {
+    const resolvedAlert = state.activeAlert!;
+    resolvedAlert.acknowledgementStatus = 'RESOLVED';
+    resolvedAlert.resolvedAt = new Date(currentTimestampMs).toISOString();
+    resolvedAlert.durationMs = Math.max(
+      resolvedAlert.durationMs,
+      currentTimestampMs - new Date(resolvedAlert.startTimestamp).getTime()
+    );
+    this.alertHistory.push({ ...resolvedAlert });
+    state.activeAlert = null;
+    state.currentAlertLevel = 'NORMAL';
+    state.exceedanceStartTimestampMs = null;
+    state.exceedanceDurationMs = 0;
+    state.recoveryStartTimestampMs = null;
+    state.recoveryDurationMs = 0;
+    return resolvedAlert;
   }
 }
