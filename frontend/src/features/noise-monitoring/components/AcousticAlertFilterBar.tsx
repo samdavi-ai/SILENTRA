@@ -11,7 +11,7 @@
  */
 
 import React from 'react';
-import { Search, Filter, RotateCcw, ArrowUpDown } from 'lucide-react';
+import { Search, Filter, RotateCcw, ArrowUpDown, BarChart3 } from 'lucide-react';
 import { useAcousticAlertStore, AlertSortField } from '../store/useAcousticAlertStore';
 import { AlertSeverity, AlertLifecycleStatus, AcousticDataOrigin } from '../../../types/acoustic.ts';
 
@@ -60,6 +60,17 @@ export const AcousticAlertFilterBar: React.FC = () => {
             <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-surface-charcoal/10 text-surface-charcoal/70 font-bold">
               {historicalAlerts.length}
             </span>
+          </button>
+          <button
+            onClick={() => setActiveTab('analytics')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors flex items-center gap-1.5 ${
+              activeTab === 'analytics'
+                ? 'bg-white text-forest shadow-sm'
+                : 'text-surface-charcoal/70 hover:text-surface-charcoal'
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5 text-forest" />
+            <span>Analytics & Trends</span>
           </button>
         </div>
 

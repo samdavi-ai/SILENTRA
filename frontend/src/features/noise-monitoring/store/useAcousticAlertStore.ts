@@ -51,10 +51,11 @@ interface AcousticAlertState {
   // UI State
   activeAlerts: AcousticAlert[];
   historicalAlerts: AcousticAlert[];
+  allTransitions: AcousticAlertTransition[];
   selectedAlertId: string | null;
   selectedAlert: AcousticAlert | null;
   selectedAlertTransitions: AcousticAlertTransition[];
-  activeTab: 'active' | 'history';
+  activeTab: 'active' | 'history' | 'analytics';
 
   // Metrics
   metrics: AlertSummaryMetrics;
@@ -70,7 +71,7 @@ interface AcousticAlertState {
   setFilter: (filter: Partial<AlertDashboardFilter>) => void;
   resetFilter: () => void;
   setSort: (field: AlertSortField, direction?: AlertSortDirection) => void;
-  setActiveTab: (tab: 'active' | 'history') => void;
+  setActiveTab: (tab: 'active' | 'history' | 'analytics') => void;
   acknowledgeAlert: (alertId: string, notes?: string, acknowledgedBy?: string) => Promise<boolean>;
 
   // Demonstration Controls (Isolated DEMO mode only)
@@ -158,6 +159,149 @@ async function seedInitialDemoAlerts(_repo: InMemoryAlertRepository, engine: Aco
   if (z1cAlert) {
     engine.resolveAlert(z1cAlert.alertId, now - 450000, 'Group presentation completed; noise returned to ambient level');
   }
+
+  // 4. Demo Historical Alert from 1 day ago (Zone 1A)
+  const past1Ms = now - 86400000;
+  const histAlert1: AcousticAlert = {
+    alertId: 'demo-alert-hist-01',
+    eventId: 'demo-event-hist-01',
+    floorId: 'floor-1',
+    zoneId: 'zone-1a',
+    zoneCode: 'ZN-01A',
+    alertLevel: 'WARNING',
+    alertSeverity: 'WARNING',
+    lifecycleStatus: 'RESOLVED',
+    thresholdDb: 55.0,
+    triggerThresholdDb: 55.0,
+    recoveryThresholdDb: 52.0,
+    observedDb: 51.5,
+    maxObservedDb: 57.2,
+    startTimestamp: new Date(past1Ms).toISOString(),
+    lastUpdateTimestamp: new Date(past1Ms + 180000).toISOString(),
+    durationMs: 180000,
+    cumulativeExceedanceDurationMs: 120000,
+    recoveryDurationMs: 60000,
+    dataOrigin: 'DEMO',
+    isVerifiedSpl: false,
+    calibrationStatus: 'SYNTHETIC',
+    measurementProvenance: {
+      dataOrigin: 'DEMO',
+      calibrationStatus: 'SYNTHETIC',
+      isVerifiedSpl: false,
+      sourceId: 'src-demo-01',
+    },
+    sourceIds: ['src-demo-01'],
+    acknowledgementStatus: 'UNACKNOWLEDGED',
+    resolvedAt: new Date(past1Ms + 180000).toISOString(),
+    version: 3,
+    sequenceNumber: 3,
+    notes: 'Brief conversation in Quiet Study carrels resolved naturally',
+  };
+  await _repo.createAlert(histAlert1);
+  await _repo.resolveAlert(histAlert1.alertId, 'Hysteresis recovery duration met', past1Ms + 180000);
+
+  // 5. Demo Historical Alert from 3 days ago (Zone 1B - escalated to critical then resolved)
+  const past3Ms = now - 3 * 86400000;
+  const histAlert2: AcousticAlert = {
+    alertId: 'demo-alert-hist-02',
+    eventId: 'demo-event-hist-02',
+    floorId: 'floor-1',
+    zoneId: 'zone-1b',
+    zoneCode: 'ZN-01B',
+    alertLevel: 'CRITICAL',
+    alertSeverity: 'CRITICAL',
+    lifecycleStatus: 'RESOLVED',
+    thresholdDb: 67.0,
+    triggerThresholdDb: 67.0,
+    recoveryThresholdDb: 65.0,
+    observedDb: 58.0,
+    maxObservedDb: 71.4,
+    startTimestamp: new Date(past3Ms).toISOString(),
+    lastUpdateTimestamp: new Date(past3Ms + 420000).toISOString(),
+    durationMs: 420000,
+    cumulativeExceedanceDurationMs: 360000,
+    recoveryDurationMs: 60000,
+    dataOrigin: 'DEMO',
+    isVerifiedSpl: false,
+    calibrationStatus: 'SYNTHETIC',
+    measurementProvenance: {
+      dataOrigin: 'DEMO',
+      calibrationStatus: 'SYNTHETIC',
+      isVerifiedSpl: false,
+      sourceId: 'src-demo-02',
+    },
+    sourceIds: ['src-demo-02'],
+    acknowledgementStatus: 'ACKNOWLEDGED',
+    acknowledgedAt: new Date(past3Ms + 120000).toISOString(),
+    acknowledgedBy: 'LIBRARIAN-01',
+    resolvedAt: new Date(past3Ms + 420000).toISOString(),
+    version: 4,
+    sequenceNumber: 4,
+    notes: 'Heavy book cart transit in main aisle',
+  };
+  await _repo.createAlert(histAlert2);
+  await _repo.recordTransition({
+    transitionId: 'demo-trans-hist-02-esc',
+    alertId: histAlert2.alertId,
+    eventId: histAlert2.eventId,
+    floorId: 'floor-1',
+    zoneId: 'zone-1b',
+    zoneCode: 'ZN-01B',
+    previousStatus: 'WARNING',
+    newStatus: 'ESCALATED',
+    previousSeverity: 'WARNING',
+    newSeverity: 'CRITICAL',
+    triggeringReadingId: 'demo-read-hist-02',
+    observedDb: 71.4,
+    thresholdDb: 67.0,
+    transitionTimestamp: new Date(past3Ms + 60000).toISOString(),
+    transitionTimestampMs: past3Ms + 60000,
+    dataOrigin: 'DEMO',
+    reason: 'Sustained exceedance above critical threshold',
+    sequenceNumber: 2,
+    version: 2,
+  });
+  await _repo.resolveAlert(histAlert2.alertId, 'Book cart relocated to storage', past3Ms + 420000);
+
+  // 6. Demo Historical Alert from 5 days ago (Zone 1A)
+  const past5Ms = now - 5 * 86400000;
+  const histAlert3: AcousticAlert = {
+    alertId: 'demo-alert-hist-03',
+    eventId: 'demo-event-hist-03',
+    floorId: 'floor-1',
+    zoneId: 'zone-1a',
+    zoneCode: 'ZN-01A',
+    alertLevel: 'WARNING',
+    alertSeverity: 'WARNING',
+    lifecycleStatus: 'RESOLVED',
+    thresholdDb: 55.0,
+    triggerThresholdDb: 55.0,
+    recoveryThresholdDb: 52.0,
+    observedDb: 50.8,
+    maxObservedDb: 56.8,
+    startTimestamp: new Date(past5Ms).toISOString(),
+    lastUpdateTimestamp: new Date(past5Ms + 240000).toISOString(),
+    durationMs: 240000,
+    cumulativeExceedanceDurationMs: 180000,
+    recoveryDurationMs: 60000,
+    dataOrigin: 'DEMO',
+    isVerifiedSpl: false,
+    calibrationStatus: 'SYNTHETIC',
+    measurementProvenance: {
+      dataOrigin: 'DEMO',
+      calibrationStatus: 'SYNTHETIC',
+      isVerifiedSpl: false,
+      sourceId: 'src-demo-01',
+    },
+    sourceIds: ['src-demo-01'],
+    acknowledgementStatus: 'UNACKNOWLEDGED',
+    resolvedAt: new Date(past5Ms + 240000).toISOString(),
+    version: 3,
+    sequenceNumber: 3,
+    notes: 'Mobile phone ringtone in carrels',
+  };
+  await _repo.createAlert(histAlert3);
+  await _repo.resolveAlert(histAlert3.alertId, 'Call silenced by user', past5Ms + 240000);
 }
 
 // Compute metrics from actual alert collections
@@ -195,6 +339,7 @@ export const useAcousticAlertStore = create<AcousticAlertState>((set, get) => {
 
     activeAlerts: [],
     historicalAlerts: [],
+    allTransitions: [],
     selectedAlertId: null,
     selectedAlert: null,
     selectedAlertTransitions: [],
@@ -216,6 +361,7 @@ export const useAcousticAlertStore = create<AcousticAlertState>((set, get) => {
       const { repository } = get();
       const active = await repository.getActiveAlerts();
       const historical = await repository.getHistoricalAlerts();
+      const allTransitions = await repository.getAllTransitions();
       const metrics = calculateMetrics(active, historical);
 
       const { selectedAlertId } = get();
@@ -232,6 +378,7 @@ export const useAcousticAlertStore = create<AcousticAlertState>((set, get) => {
       set({
         activeAlerts: active,
         historicalAlerts: historical,
+        allTransitions,
         metrics,
         selectedAlert,
         selectedAlertTransitions,

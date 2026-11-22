@@ -20,6 +20,7 @@ import { AcousticAlertTable } from './components/AcousticAlertTable';
 import { AcousticAlertDetailsPanel } from './components/AcousticAlertDetailsPanel';
 import { AcousticAlertHistoryView } from './components/AcousticAlertHistoryView';
 import { DemoAcousticAlertSimulator } from './components/DemoAcousticAlertSimulator';
+import { AcousticAlertAnalyticsView } from './analytics/AcousticAlertAnalyticsView';
 
 export const NoiseMonitoringPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -56,6 +57,8 @@ export const NoiseMonitoringPage: React.FC = () => {
       }
       if (tabParam === 'history') {
         setActiveTab('history');
+      } else if (tabParam === 'analytics') {
+        setActiveTab('analytics');
       }
     });
   }, [refreshAlerts, selectAlert, setActiveTab, setFilter, alertParam, tabParam, originParam]);
@@ -104,15 +107,13 @@ export const NoiseMonitoringPage: React.FC = () => {
       {/* 4. Filter & Tab Toolbar */}
       <AcousticAlertFilterBar />
 
-      {/* 5. Main Alert Workspace (Table + Optional Details Side Panel) */}
+      {/* 5. Main Alert Workspace (Table / History / Analytics + Optional Details Side Panel) */}
       <div className={`grid grid-cols-1 ${selectedAlertId ? 'lg:grid-cols-12 gap-4' : 'gap-4'} items-start`}>
-        {/* Left Column: Alerts Table or Resolved History */}
+        {/* Left Column: Alerts Table, Resolved History, or Analytics */}
         <div className={selectedAlertId ? 'lg:col-span-7 xl:col-span-8' : 'w-full'}>
-          {activeTab === 'active' ? (
-            <AcousticAlertTable />
-          ) : (
-            <AcousticAlertHistoryView />
-          )}
+          {activeTab === 'active' && <AcousticAlertTable />}
+          {activeTab === 'history' && <AcousticAlertHistoryView />}
+          {activeTab === 'analytics' && <AcousticAlertAnalyticsView />}
         </div>
 
         {/* Right Column: Alert Details Inspector Panel */}
