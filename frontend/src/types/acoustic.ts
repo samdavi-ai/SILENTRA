@@ -35,6 +35,19 @@ export type AlertLevel =
   | 'WARNING'
   | 'CRITICAL';
 
+export type AlertSeverity =
+  | 'WARNING'
+  | 'CRITICAL';
+
+export type AlertLifecycleStatus =
+  | 'NORMAL'
+  | 'WARNING'
+  | 'CRITICAL'
+  | 'ACKNOWLEDGED'
+  | 'ESCALATED'
+  | 'DE_ESCALATED'
+  | 'RESOLVED';
+
 export type AlertAcknowledgementStatus =
   | 'UNACKNOWLEDGED'
   | 'ACKNOWLEDGED'
@@ -56,6 +69,19 @@ export interface CalibrationMetadata {
   referenceSoundLevelDb?: number; // Reference SPL level (e.g. 94.0 dB)
   rawAdcOffsetDb?: number; // Sensitivity offset calibrated in dB
   calibratedBy?: string;
+}
+
+/**
+ * Structured acoustic measurement provenance details.
+ */
+export interface AcousticMeasurementProvenance {
+  dataOrigin: AcousticDataOrigin;
+  calibrationStatus: CalibrationStatus;
+  isVerifiedSpl: boolean;
+  confidence?: number;
+  sourceId: string | null;
+  rawSensorDetails?: string;
+  calibrationMetadata?: CalibrationMetadata;
 }
 
 /**
@@ -132,22 +158,97 @@ export interface AcousticZoneConfiguration {
 }
 
 /**
- * Acoustic violation alert with full provenance and duration tracking
+ * Canonical Acoustic Violation Alert domain model with complete lifecycle representation.
+ * 
+ * Strict Domain & Data Integrity:
+ * - alertId: Unique alert entity identifier.
+ * - eventId: Stable identity maintained across escalation, de-escalation, and recovery.
+ * - lifecycleStatus: Represents complete lifecycle ('NORMAL' | 'WARNING' | 'CRITICAL' | 'ACKNOWLEDGED' | 'ESCALATED' | 'DE_ESCALATED' | 'RESOLVED').
+ * - Data origin strictly separated (HARDWARE vs DEMO vs ESTIMATED).
+ * - Version & Sequence: Monotonically increasing for optimistic concurrency and duplicate detection.
  */
 export interface AcousticAlert {
   alertId: string;
+  eventId: string; // Stable event identity across transitions
+  floorId: string;
   zoneId: string;
   zoneCode: string;
-  alertLevel: AlertLevel;
-  thresholdDb: number;
-  observedDb: number;
-  startTimestamp: string; // ISO 8601 string
-  durationMs: number;
-  dataOrigin: AcousticDataOrigin;
-  acknowledgementStatus: AlertAcknowledgementStatus;
+  alertLevel: AlertLevel; // Backward compatibility
+  alertSeverity: AlertSeverity; // 'WARNING' | 'CRITICAL'
+  lifecycleStatus: AlertLifecycleStatus;
+  thresholdDb: number; // Active threshold
+  triggerThresholdDb: number; // Trigger threshold
+  recoveryThresholdDb: number; // Recovery threshold
+  observedDb: number; // Current observed dB
+  maxObservedDb: number; // Peak observed level during event lifecycle
+  startTimestamp: string; // ISO 8601 UTC
+  lastUpdateTimestamp: string; // ISO 8601 UTC
+  durationMs: number; // Total active duration in milliseconds
+  cumulativeExceedanceDurationMs: number; // Total sustained exceedance duration
+  recoveryDurationMs: number; // Sustained recovery duration
+  dataOrigin: AcousticDataOrigin; // 'HARDWARE' | 'DEMO' | 'ESTIMATED'
+  isVerifiedSpl: boolean; // Strictly false for uncalibrated hardware, demo, and estimated
+  calibrationStatus: CalibrationStatus;
+  measurementProvenance: AcousticMeasurementProvenance;
+  sourceIds: string[];
+  acknowledgementStatus: AlertAcknowledgementStatus; // 'UNACKNOWLEDGED' | 'ACKNOWLEDGED' | 'RESOLVED'
   acknowledgedAt?: string;
+  acknowledgedBy?: string;
   resolvedAt?: string;
+  version: number; // Monotonically increasing version counter for concurrency safety
+  sequenceNumber: number; // Event transition sequence counter
   notes?: string;
+}
+
+/**
+ * Immutable auditable transition record for acoustic alerts.
+ */
+export interface AcousticAlertTransition {
+  transitionId: string;
+  alertId: string;
+  eventId: string;
+  floorId: string;
+  zoneId: string;
+  zoneCode: string;
+  previousStatus: AlertLifecycleStatus;
+  newStatus: AlertLifecycleStatus;
+  previousSeverity?: AlertSeverity;
+  newSeverity: AlertSeverity;
+  triggeringReadingId: string | null;
+  observedDb: number;
+  thresholdDb: number;
+  transitionTimestamp: string; // ISO 8601 UTC
+  transitionTimestampMs: number;
+  dataOrigin: AcousticDataOrigin;
+  reason: string;
+  sequenceNumber: number;
+  version: number;
+}
+
+/**
+ * Multi-parameter query filter for active and historical alerts.
+ */
+export interface AlertFilter {
+  floorId?: string;
+  zoneId?: string;
+  severity?: AlertSeverity;
+  status?: AlertLifecycleStatus;
+  acknowledgementStatus?: AlertAcknowledgementStatus;
+  dataOrigin?: AcousticDataOrigin;
+  fromTimestamp?: string;
+  toTimestamp?: string;
+  limit?: number;
+  offset?: number;
+}
+
+/**
+ * Configurable alert retention policy.
+ */
+export interface AlertRetentionPolicy {
+  maxResolvedAlertsAgeDays: number;
+  maxHistoricalAlertsCount: number;
+  maxTransitionsPerAlert: number;
+  autoPurgeResolved: boolean;
 }
 
 /**
