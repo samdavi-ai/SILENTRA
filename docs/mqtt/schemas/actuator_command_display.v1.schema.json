@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://silentra.org/schemas/mqtt/v1/actuator_command_display.json",
+  "title": "ActuatorCommandDisplay",
+  "description": "Backend-to-device command for rendering status, occupancy metrics, or alert text on mounted OLED/LCD screens.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "command_id",
+    "target_device_id",
+    "display_mode",
+    "line_1",
+    "line_2",
+    "line_3",
+    "line_4",
+    "duration_seconds",
+    "timestamp"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "command_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "target_device_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9_-]{4,32}$"
+    },
+    "display_mode": {
+      "type": "string",
+      "enum": ["STANDARD", "INVERTED_ALERT", "OCCUPANCY_SUMMARY", "FLASHING_WARNING"]
+    },
+    "line_1": {
+      "type": "string",
+      "maxLength": 20
+    },
+    "line_2": {
+      "type": "string",
+      "maxLength": 20
+    },
+    "line_3": {
+      "type": "string",
+      "maxLength": 20
+    },
+    "line_4": {
+      "type": "string",
+      "maxLength": 20
+    },
+    "duration_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3600,
+      "description": "Display persistence duration (0 = persist indefinitely until next command)."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

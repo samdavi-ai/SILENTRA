@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://silentra.org/schemas/mqtt/v1/device_availability.json",
+  "title": "DeviceAvailabilityEvent",
+  "description": "Lifecycle availability and Last Will and Testament (LWT) message contract for SILENTRA IoT controllers.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "message_id",
+    "device_id",
+    "mac_address",
+    "status",
+    "timestamp",
+    "data_origin"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Semantic schema version."
+    },
+    "message_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Globally unique identifier for message deduplication."
+    },
+    "device_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9_-]{4,32}$",
+      "description": "Canonical device identifier matching database device_code."
+    },
+    "mac_address": {
+      "type": "string",
+      "pattern": "^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$",
+      "description": "Physical EUI-48 MAC address of the device network interface."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ONLINE", "OFFLINE"],
+      "description": "Reported device connectivity state."
+    },
+    "reason": {
+      "type": "string",
+      "enum": ["GRACEFUL_SHUTDOWN", "CONNECTION_LOST", "BOOT_HANDSHAKE", "HEARTBEAT_TIMEOUT"],
+      "description": "Root cause explanation for the status transition."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp of the status event."
+    },
+    "data_origin": {
+      "type": "string",
+      "const": "HARDWARE",
+      "description": "Provenance origin tag. Must strictly be HARDWARE for physical ingestion."
+    }
+  }
+}

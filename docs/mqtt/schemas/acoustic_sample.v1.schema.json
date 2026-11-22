@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://silentra.org/schemas/mqtt/v1/acoustic_sample.json",
+  "title": "AcousticSampleTelemetry",
+  "description": "Acoustic window telemetry from physical MEMS microphones (e.g. INMP441 I2S). Segregates raw digital amplitudes from calibrated sound pressure level (dB SPL).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "message_id",
+    "device_id",
+    "zone_code",
+    "channel_or_pin",
+    "sequence_number",
+    "sample_window_ms",
+    "raw_digital_rms",
+    "raw_digital_peak",
+    "is_device_calibrated",
+    "is_verified_spl",
+    "timestamp",
+    "data_origin"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "message_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "device_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9_-]{4,32}$"
+    },
+    "zone_code": {
+      "type": "string",
+      "pattern": "^ZN-[0-9]{2}[A-Z]$",
+      "description": "Facility acoustic zone identifier (e.g. ZN-01A)."
+    },
+    "channel_or_pin": {
+      "type": "string",
+      "pattern": "^(I2S_PORT[0-1]|ADC_CH[0-9]|GPIO_[0-9]{1,2})$",
+      "description": "Hardware audio sampling interface."
+    },
+    "sequence_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sample_window_ms": {
+      "type": "integer",
+      "minimum": 200,
+      "maximum": 10000,
+      "default": 2000,
+      "description": "Integration window duration in milliseconds."
+    },
+    "raw_digital_rms": {
+      "type": "number",
+      "minimum": 0.0,
+      "description": "Uncalibrated raw digital root-mean-square amplitude from I2S 24-bit PCM samples."
+    },
+    "raw_digital_peak": {
+      "type": "number",
+      "minimum": 0.0,
+      "description": "Peak instantaneous digital sample within window."
+    },
+    "reported_db_spl": {
+      "type": ["number", "null"],
+      "minimum": 20.0,
+      "maximum": 130.0,
+      "description": "Device-estimated decibel level using local sensitivity factor. Subject to backend verification."
+    },
+    "is_device_calibrated": {
+      "type": "boolean",
+      "description": "Asserts whether the device applied a local hardware calibration offset."
+    },
+    "calibration_profile_id": {
+      "type": ["string", "null"],
+      "description": "UUID or identifier of the field calibration certificate applied by technician."
+    },
+    "is_verified_spl": {
+      "type": "boolean",
+      "const": false,
+      "description": "Safety invariant: devices cannot self-certify verified SPL. Backend calibration engine must confirm."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data_origin": {
+      "type": "string",
+      "const": "HARDWARE"
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://silentra.org/schemas/mqtt/v1/device_heartbeat.json",
+  "title": "DeviceHeartbeatEvent",
+  "description": "Periodic health telemetry and runtime diagnostics from active SILENTRA IoT controllers.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "message_id",
+    "device_id",
+    "mac_address",
+    "sequence_number",
+    "firmware_version",
+    "uptime_seconds",
+    "wifi_rssi_dbm",
+    "free_heap_bytes",
+    "timestamp",
+    "data_origin",
+    "sensors_healthy"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "message_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "device_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9_-]{4,32}$"
+    },
+    "mac_address": {
+      "type": "string",
+      "pattern": "^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$"
+    },
+    "sequence_number": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonically increasing sequence counter from device boot."
+    },
+    "firmware_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
+    },
+    "uptime_seconds": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "wifi_rssi_dbm": {
+      "type": "integer",
+      "minimum": -120,
+      "maximum": 0
+    },
+    "free_heap_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "min_free_heap_ever_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "cpu_temperature_celsius": {
+      "type": "number",
+      "minimum": -20.0,
+      "maximum": 125.0
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data_origin": {
+      "type": "string",
+      "const": "HARDWARE"
+    },
+    "sensors_healthy": {
+      "type": "object",
+      "description": "Map of channel/pin identifiers to hardware operational status.",
+      "additionalProperties": {
+        "type": "boolean"
+      }
+    }
+  }
+}

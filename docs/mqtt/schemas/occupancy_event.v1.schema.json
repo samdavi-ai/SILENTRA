@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://silentra.org/schemas/mqtt/v1/occupancy_event.json",
+  "title": "SeatOccupancyEvent",
+  "description": "Hardware-debounced seat occupancy state change event from physical microswitch or pressure sensors.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "message_id",
+    "device_id",
+    "seat_code",
+    "channel_or_pin",
+    "sequence_number",
+    "is_occupied",
+    "raw_state",
+    "debounce_duration_ms",
+    "timestamp",
+    "data_origin"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "message_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "device_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9_-]{4,32}$"
+    },
+    "seat_code": {
+      "type": "string",
+      "pattern": "^FL[0-9]{2}-ZN[A-Z]-S[0-9]{3}$",
+      "description": "Target seat natural identifier (e.g. FL01-ZNA-S001)."
+    },
+    "channel_or_pin": {
+      "type": "string",
+      "pattern": "^GPIO_[0-9]{1,2}$",
+      "description": "Physical controller GPIO pin identifier."
+    },
+    "sequence_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "is_occupied": {
+      "type": "boolean",
+      "description": "Normalized binary occupancy assertion."
+    },
+    "raw_state": {
+      "type": "integer",
+      "enum": [0, 1],
+      "description": "Electrical logic level (0 = LOW/grounded active pull-up, 1 = HIGH/open)."
+    },
+    "debounce_duration_ms": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 10000,
+      "description": "Duration the physical state was held stable before emitting event."
+    },
+    "confidence_score": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 1.0
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data_origin": {
+      "type": "string",
+      "const": "HARDWARE"
+    }
+  }
+}

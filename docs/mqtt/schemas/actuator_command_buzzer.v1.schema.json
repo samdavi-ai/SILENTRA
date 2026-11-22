@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://silentra.org/schemas/mqtt/v1/actuator_command_buzzer.json",
+  "title": "ActuatorCommandBuzzer",
+  "description": "Backend-to-device command for generating audible acoustic notifications via on-board piezo buzzers.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "command_id",
+    "target_device_id",
+    "pattern",
+    "frequency_hz",
+    "beep_duration_ms",
+    "pause_duration_ms",
+    "repeat_count",
+    "reason",
+    "timestamp"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "command_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "target_device_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9_-]{4,32}$"
+    },
+    "pattern": {
+      "type": "string",
+      "enum": ["SINGLE_BEEP", "DOUBLE_BEEP", "ALERT_INTERMITTENT", "MUTED"]
+    },
+    "frequency_hz": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 5000,
+      "default": 2700
+    },
+    "beep_duration_ms": {
+      "type": "integer",
+      "minimum": 50,
+      "maximum": 1000
+    },
+    "pause_duration_ms": {
+      "type": "integer",
+      "minimum": 50,
+      "maximum": 1000
+    },
+    "repeat_count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "reason": {
+      "type": "string",
+      "enum": ["NOISE_EXCEEDED_WARNING", "NOISE_EXCEEDED_CRITICAL", "GATE_ALARM", "LOCATE_DEVICE", "TEST_CHIRP"]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

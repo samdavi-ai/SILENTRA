@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://silentra.org/schemas/mqtt/v1/device_diagnostics.json",
+  "title": "DeviceDiagnosticEvent",
+  "description": "Asynchronous fault notification, sensor disconnection, or hardware diagnostic event from ESP32.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "message_id",
+    "device_id",
+    "sequence_number",
+    "error_code",
+    "severity",
+    "component",
+    "diagnostic_message",
+    "timestamp",
+    "data_origin"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "message_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "device_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9_-]{4,32}$"
+    },
+    "sequence_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "error_code": {
+      "type": "string",
+      "pattern": "^ERR_[A-Z0-9_]{3,32}$",
+      "description": "Standardized hardware diagnostic error code."
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["INFO", "WARNING", "ERROR", "CRITICAL"]
+    },
+    "component": {
+      "type": "string",
+      "enum": ["SYSTEM", "WIFI", "MQTT", "I2S_AUDIO", "GPIO_MICROSWITCH", "IR_BREAKBEAM", "I2C_DISPLAY", "POWER"]
+    },
+    "diagnostic_message": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "stack_watermark_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reset_reason": {
+      "type": "string",
+      "enum": ["POWERON", "SW_RESET", "DEEPSLEEP", "PANIC_WATCHDOG", "BROWNOUT", "SDIO"]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data_origin": {
+      "type": "string",
+      "const": "HARDWARE"
+    }
+  }
+}
