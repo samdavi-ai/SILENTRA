@@ -9,6 +9,11 @@ from fastapi.responses import JSONResponse
 from app.api.router import api_router
 from app.core.config import settings
 from app.core.logging import setup_logging, get_logger
+from app.core.exceptions import (
+    EntityNotFoundError,
+    DomainConflictError,
+    DomainValidationError,
+)
 
 logger = get_logger("app.main")
 
@@ -47,6 +52,47 @@ app.add_middleware(
 )
 
 
+# Centralized Exception Handlers
+@app.exception_handler(EntityNotFoundError)
+async def entity_not_found_handler(request: Request, exc: EntityNotFoundError):
+    return JSONResponse(
+        status_code=status.HTTP_404_NOT_FOUND,
+        content={
+            "status": "error",
+            "code": exc.code,
+            "message": exc.message,
+            "entity": exc.entity_name,
+            "path": request.url.path,
+        },
+    )
+
+
+@app.exception_handler(DomainConflictError)
+async def domain_conflict_handler(request: Request, exc: DomainConflictError):
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={
+            "status": "error",
+            "code": exc.code,
+            "message": exc.message,
+            "path": request.url.path,
+        },
+    )
+
+
+@app.exception_handler(DomainValidationError)
+async def domain_validation_handler(request: Request, exc: DomainValidationError):
+    return JSONResponse(
+        status_code=422,
+        content={
+            "status": "error",
+            "code": exc.code,
+            "message": exc.message,
+            "path": request.url.path,
+        },
+    )
+
+
 # Global Exception Handler
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
@@ -55,6 +101,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={
             "status": "error",
+            "code": "INTERNAL_SERVER_ERROR",
             "message": "Internal server error occurred.",
             "path": request.url.path,
         },

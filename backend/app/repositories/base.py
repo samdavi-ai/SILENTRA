@@ -3,7 +3,7 @@ SILENTRA — Base Generic Repository Layer
 """
 import uuid
 from typing import Generic, TypeVar, Type, Optional, List, Sequence, Any
-from sqlalchemy import select, update, delete
+from sqlalchemy import select, update, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import Base
@@ -34,6 +34,11 @@ class BaseRepository(Generic[ModelType]):
             select(self.model).limit(limit).offset(offset)
         )
         return result.scalars().all()
+
+    async def count(self) -> int:
+        """Return total row count for the entity table."""
+        result = await self.session.execute(select(func.count(self.model.id)))
+        return result.scalar() or 0
 
     async def create(self, entity: ModelType) -> ModelType:
         """Add a new entity and flush to generate database defaults."""

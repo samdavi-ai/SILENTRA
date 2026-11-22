@@ -4,10 +4,11 @@ SILENTRA — Acoustic Noise Reading Repository
 import uuid
 from datetime import datetime
 from typing import Optional, Sequence
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.acoustic import NoiseReading
+from app.schemas.enums import AcousticDataOrigin, CalibrationStatus
 from app.repositories.base import BaseRepository
 
 
@@ -46,3 +47,59 @@ class NoiseReadingRepository(BaseRepository[NoiseReading]):
             .limit(limit)
         )
         return result.scalars().all()
+
+    async def list_filtered(
+        self,
+        floor_id: Optional[uuid.UUID] = None,
+        zone_id: Optional[uuid.UUID] = None,
+        data_origin: Optional[AcousticDataOrigin] = None,
+        calibration_status: Optional[CalibrationStatus] = None,
+        start_time: Optional[datetime] = None,
+        end_time: Optional[datetime] = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> Sequence[NoiseReading]:
+        query = select(NoiseReading)
+        if floor_id:
+            query = query.where(NoiseReading.floor_id == floor_id)
+        if zone_id:
+            query = query.where(NoiseReading.zone_id == zone_id)
+        if data_origin:
+            query = query.where(NoiseReading.data_origin == data_origin)
+        if calibration_status:
+            query = query.where(NoiseReading.calibration_status == calibration_status)
+        if start_time:
+            query = query.where(NoiseReading.recorded_at >= start_time)
+        if end_time:
+            query = query.where(NoiseReading.recorded_at <= end_time)
+
+        result = await self.session.execute(
+            query.order_by(NoiseReading.recorded_at.desc()).limit(limit).offset(offset)
+        )
+        return result.scalars().all()
+
+    async def count_filtered(
+        self,
+        floor_id: Optional[uuid.UUID] = None,
+        zone_id: Optional[uuid.UUID] = None,
+        data_origin: Optional[AcousticDataOrigin] = None,
+        calibration_status: Optional[CalibrationStatus] = None,
+        start_time: Optional[datetime] = None,
+        end_time: Optional[datetime] = None,
+    ) -> int:
+        query = select(func.count(NoiseReading.id))
+        if floor_id:
+            query = query.where(NoiseReading.floor_id == floor_id)
+        if zone_id:
+            query = query.where(NoiseReading.zone_id == zone_id)
+        if data_origin:
+            query = query.where(NoiseReading.data_origin == data_origin)
+        if calibration_status:
+            query = query.where(NoiseReading.calibration_status == calibration_status)
+        if start_time:
+            query = query.where(NoiseReading.recorded_at >= start_time)
+        if end_time:
+            query = query.where(NoiseReading.recorded_at <= end_time)
+
+        result = await self.session.execute(query)
+        return result.scalar() or 0

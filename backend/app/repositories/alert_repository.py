@@ -3,8 +3,8 @@ SILENTRA — Alert & Alert Transition Repositories
 """
 import uuid
 from datetime import datetime, timezone
-from typing import Optional, Sequence, List, Tuple, Union, Any
-from sqlalchemy import select, update
+from typing import Optional, Sequence, List, Tuple, Union, Any, Dict
+from sqlalchemy import select, update, func, case, and_
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -109,6 +109,99 @@ class AlertRepository(BaseRepository[Alert]):
             query.order_by(Alert.resolved_at.desc()).limit(limit)
         )
         return result.scalars().all()
+
+    async def list_filtered(
+        self,
+        floor_id: Optional[uuid.UUID] = None,
+        zone_id: Optional[uuid.UUID] = None,
+        severity: Optional[AlertSeverity] = None,
+        lifecycle_status: Optional[AlertLifecycleStatus] = None,
+        data_origin: Optional[AcousticDataOrigin] = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> Sequence[Alert]:
+        query = select(Alert)
+        if floor_id:
+            query = query.where(Alert.floor_id == floor_id)
+        if zone_id:
+            query = query.where(Alert.zone_id == zone_id)
+        if severity:
+            query = query.where(Alert.alert_severity == severity)
+        if lifecycle_status:
+            query = query.where(Alert.lifecycle_status == lifecycle_status)
+        if data_origin:
+            query = query.where(Alert.data_origin == data_origin)
+
+        result = await self.session.execute(
+            query.order_by(Alert.last_update_timestamp.desc()).limit(limit).offset(offset)
+        )
+        return result.scalars().all()
+
+    async def count_filtered(
+        self,
+        floor_id: Optional[uuid.UUID] = None,
+        zone_id: Optional[uuid.UUID] = None,
+        severity: Optional[AlertSeverity] = None,
+        lifecycle_status: Optional[AlertLifecycleStatus] = None,
+        data_origin: Optional[AcousticDataOrigin] = None,
+    ) -> int:
+        query = select(func.count(Alert.id))
+        if floor_id:
+            query = query.where(Alert.floor_id == floor_id)
+        if zone_id:
+            query = query.where(Alert.zone_id == zone_id)
+        if severity:
+            query = query.where(Alert.alert_severity == severity)
+        if lifecycle_status:
+            query = query.where(Alert.lifecycle_status == lifecycle_status)
+        if data_origin:
+            query = query.where(Alert.data_origin == data_origin)
+
+        result = await self.session.execute(query)
+        return result.scalar() or 0
+
+    async def get_summary(
+        self,
+        floor_id: Optional[uuid.UUID] = None,
+        zone_id: Optional[uuid.UUID] = None,
+    ) -> Dict[str, Any]:
+        """Aggregate alert counts across status, severity, and data origin."""
+        filter_clauses = []
+        if floor_id:
+            filter_clauses.append(Alert.floor_id == floor_id)
+        if zone_id:
+            filter_clauses.append(Alert.zone_id == zone_id)
+
+        # Single aggregation query
+        stmt = select(
+            func.count(Alert.id).label("total"),
+            func.sum(case((Alert.lifecycle_status != AlertLifecycleStatus.RESOLVED, 1), else_=0)).label("active"),
+            func.sum(case((Alert.lifecycle_status == AlertLifecycleStatus.RESOLVED, 1), else_=0)).label("resolved"),
+            func.sum(case((and_(Alert.lifecycle_status != AlertLifecycleStatus.RESOLVED, Alert.alert_severity == AlertSeverity.WARNING), 1), else_=0)).label("warning"),
+            func.sum(case((and_(Alert.lifecycle_status != AlertLifecycleStatus.RESOLVED, Alert.alert_severity == AlertSeverity.CRITICAL), 1), else_=0)).label("critical"),
+            func.sum(case((and_(Alert.lifecycle_status != AlertLifecycleStatus.RESOLVED, Alert.is_acknowledged == False), 1), else_=0)).label("unacknowledged"),
+            func.sum(case((and_(Alert.lifecycle_status != AlertLifecycleStatus.RESOLVED, Alert.is_acknowledged == True), 1), else_=0)).label("acknowledged"),
+            func.sum(case((Alert.data_origin == AcousticDataOrigin.HARDWARE, 1), else_=0)).label("hardware"),
+            func.sum(case((Alert.data_origin == AcousticDataOrigin.DEMO, 1), else_=0)).label("demo"),
+            func.sum(case((Alert.data_origin == AcousticDataOrigin.ESTIMATED, 1), else_=0)).label("estimated"),
+        )
+        if filter_clauses:
+            stmt = stmt.where(*filter_clauses)
+
+        res = (await self.session.execute(stmt)).one()
+        return {
+            "total_active_alerts": res.active or 0,
+            "warning_alerts_count": res.warning or 0,
+            "critical_alerts_count": res.critical or 0,
+            "unacknowledged_alerts_count": res.unacknowledged or 0,
+            "acknowledged_alerts_count": res.acknowledged or 0,
+            "resolved_historical_count": res.resolved or 0,
+            "by_origin": {
+                "HARDWARE": res.hardware or 0,
+                "DEMO": res.demo or 0,
+                "ESTIMATED": res.estimated or 0,
+            },
+        }
 
     async def update_with_optimistic_lock(self, alert: Alert, expected_version: int) -> Alert:
         """

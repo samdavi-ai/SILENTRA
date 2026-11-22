@@ -4,12 +4,12 @@ SILENTRA — IoT Device & Sensor Assignment Repositories
 import uuid
 from datetime import datetime, timezone
 from typing import Optional, Sequence
-from sqlalchemy import select, update
+from sqlalchemy import select, update, func
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.device import Device, SensorAssignment
-from app.schemas.enums import DeviceStatus
+from app.schemas.enums import DeviceStatus, SensorType
 from app.repositories.base import BaseRepository
 
 
@@ -93,3 +93,31 @@ class SensorAssignmentRepository(BaseRepository[SensorAssignment]):
             )
         )
         return result.scalar_one_or_none()
+
+    async def list_filtered(
+        self,
+        device_id: Optional[uuid.UUID] = None,
+        sensor_type: Optional[SensorType] = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> Sequence[SensorAssignment]:
+        query = select(SensorAssignment)
+        if device_id:
+            query = query.where(SensorAssignment.device_id == device_id)
+        if sensor_type:
+            query = query.where(SensorAssignment.sensor_type == sensor_type)
+        result = await self.session.execute(query.order_by(SensorAssignment.channel_or_pin).limit(limit).offset(offset))
+        return result.scalars().all()
+
+    async def count_filtered(
+        self,
+        device_id: Optional[uuid.UUID] = None,
+        sensor_type: Optional[SensorType] = None,
+    ) -> int:
+        query = select(func.count(SensorAssignment.id))
+        if device_id:
+            query = query.where(SensorAssignment.device_id == device_id)
+        if sensor_type:
+            query = query.where(SensorAssignment.sensor_type == sensor_type)
+        result = await self.session.execute(query)
+        return result.scalar() or 0
