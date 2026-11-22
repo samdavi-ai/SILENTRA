@@ -84,7 +84,7 @@ class AlertAcknowledgeRequest(BaseModel):
     """Request payload for acknowledging an active alert."""
     acknowledged_by_name: Optional[str] = Field(
         default=None,
-        description="Operator name (in unauthenticated dev mode; defaults to 'Operator [Unauthenticated]')",
+        description="Deprecated/Ignored: Operator name is strictly derived from the authentication context to prevent client spoofing.",
     )
     notes: Optional[str] = Field(default=None, max_length=500)
     expected_version: Optional[int] = Field(

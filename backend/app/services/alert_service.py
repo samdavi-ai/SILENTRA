@@ -2,9 +2,11 @@
 SILENTRA — Alert Domain Service
 """
 import uuid
+from datetime import datetime, timezone
 from typing import Tuple, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps_auth import OperatorContext
 from app.core.exceptions import EntityNotFoundError, DomainConflictError, ConcurrencyConflictError
 from app.models.alert import Alert, AlertTransition
 from app.schemas.enums import (
@@ -89,7 +91,7 @@ class AlertService:
     async def acknowledge_alert(
         self,
         alert_id: uuid.UUID,
-        acknowledged_by_name: Optional[str] = None,
+        operator: Optional[OperatorContext] = None,
         notes: Optional[str] = None,
         expected_version: Optional[int] = None,
     ) -> Alert:
@@ -100,21 +102,54 @@ class AlertService:
         if alert.lifecycle_status == AlertLifecycleStatus.RESOLVED:
             raise DomainConflictError("Resolved alerts cannot be re-acknowledged.")
 
+        curr_version = expected_version if expected_version is not None else alert.version
         if expected_version is not None and alert.version != expected_version:
             raise ConcurrencyConflictError("Alert", alert_id, expected_version, alert.version)
 
-        operator_name = acknowledged_by_name or "Operator [Unauthenticated Context]"
-        updated = await self.alert_repo.acknowledge_alert(
-            alert_id=alert_id,
-            acknowledged_by_name=operator_name,
-            notes=notes,
+        operator_name = operator.operator_name if operator else "Operator [Unauthenticated Development Context]"
+        operator_id = operator.operator_id if operator else None
+        now = datetime.now(timezone.utc)
+
+        transition = AlertTransition(
+            id=uuid.uuid4(),
+            alert_id=alert.id,
+            event_id=alert.event_id,
+            floor_id=alert.floor_id,
+            zone_id=alert.zone_id,
+            previous_status=alert.lifecycle_status.value,
+            new_status=AlertLifecycleStatus.ACKNOWLEDGED.value,
+            previous_severity=alert.alert_severity.value,
+            new_severity=alert.alert_severity.value,
+            observed_db=alert.observed_db if alert.observed_db is not None else (alert.threshold_db or 0.0),
+            threshold_db=alert.threshold_db or 0.0,
+            data_origin=alert.data_origin,
+            reason=f"Operator acknowledgement by {operator_name}" + (f": {notes}" if notes else ""),
+            transition_timestamp=now,
+            created_at=now,
         )
-        await self.session.commit()
-        return updated
+
+        try:
+            updated, _ = await self.alert_repo.record_transition_atomic(
+                alert_id=alert.id,
+                expected_version=curr_version,
+                transition=transition,
+                lifecycle_status=AlertLifecycleStatus.ACKNOWLEDGED,
+                acknowledgement_status=AlertAcknowledgementStatus.ACKNOWLEDGED,
+                is_acknowledged=True,
+                acknowledged_by_id=operator_id,
+                acknowledged_by_name=operator_name,
+                acknowledged_at=now,
+                notes=notes if notes is not None else alert.notes,
+            )
+            await self.session.commit()
+            return updated
+        except AlertConcurrencyConflictError as exc:
+            raise ConcurrencyConflictError("Alert", alert_id, exc.expected_version, exc.actual_version)
 
     async def resolve_alert(
         self,
         alert_id: uuid.UUID,
+        operator: Optional[OperatorContext] = None,
         notes: Optional[str] = None,
         expected_version: Optional[int] = None,
     ) -> Alert:
@@ -125,12 +160,42 @@ class AlertService:
         if alert.lifecycle_status == AlertLifecycleStatus.RESOLVED:
             raise DomainConflictError("Alert is already resolved.")
 
+        curr_version = expected_version if expected_version is not None else alert.version
         if expected_version is not None and alert.version != expected_version:
             raise ConcurrencyConflictError("Alert", alert_id, expected_version, alert.version)
 
-        updated = await self.alert_repo.resolve_alert(
-            alert_id=alert_id,
-            notes=notes,
+        operator_name = operator.operator_name if operator else "Operator [Unauthenticated Development Context]"
+        now = datetime.now(timezone.utc)
+
+        transition = AlertTransition(
+            id=uuid.uuid4(),
+            alert_id=alert.id,
+            event_id=alert.event_id,
+            floor_id=alert.floor_id,
+            zone_id=alert.zone_id,
+            previous_status=alert.lifecycle_status.value,
+            new_status=AlertLifecycleStatus.RESOLVED.value,
+            previous_severity=alert.alert_severity.value,
+            new_severity=alert.alert_severity.value,
+            observed_db=alert.observed_db if alert.observed_db is not None else (alert.threshold_db or 0.0),
+            threshold_db=alert.threshold_db or 0.0,
+            data_origin=alert.data_origin,
+            reason=f"Alert resolved by {operator_name}" + (f": {notes}" if notes else ""),
+            transition_timestamp=now,
+            created_at=now,
         )
-        await self.session.commit()
-        return updated
+
+        try:
+            updated, _ = await self.alert_repo.record_transition_atomic(
+                alert_id=alert.id,
+                expected_version=curr_version,
+                transition=transition,
+                lifecycle_status=AlertLifecycleStatus.RESOLVED,
+                acknowledgement_status=AlertAcknowledgementStatus.RESOLVED,
+                resolved_at=now,
+                notes=notes if notes is not None else alert.notes,
+            )
+            await self.session.commit()
+            return updated
+        except AlertConcurrencyConflictError as exc:
+            raise ConcurrencyConflictError("Alert", alert_id, exc.expected_version, exc.actual_version)

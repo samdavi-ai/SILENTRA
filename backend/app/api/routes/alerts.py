@@ -6,6 +6,7 @@ from typing import Optional, List
 from fastapi import APIRouter, Depends, Query, Path, status
 
 from app.api.deps import get_alert_service
+from app.api.deps_auth import get_current_operator, OperatorContext
 from app.schemas.common import PaginatedResponse, PaginationMeta
 from app.schemas.alert import (
     AlertRead,
@@ -97,6 +98,7 @@ async def list_alert_transitions(
 async def acknowledge_alert(
     payload: AlertAcknowledgeRequest,
     alert_id: uuid.UUID = Path(..., description="Target alert UUID"),
+    operator: OperatorContext = Depends(get_current_operator),
     service: AlertService = Depends(get_alert_service),
 ):
     """
@@ -104,12 +106,14 @@ async def acknowledge_alert(
     
     Guarantees:
     - Advances acknowledgement_status to ACKNOWLEDGED.
+    - Operator identity is enforced from authentication boundary (payload spoofing ignored).
+    - Appends an immutable AlertTransition audit record atomically.
     - Active monitoring is NOT interrupted (hysteresis recovery still required to resolve).
     - Optimistic concurrency control via expected_version check (returns HTTP 409 on conflict).
     """
     updated = await service.acknowledge_alert(
         alert_id=alert_id,
-        acknowledged_by_name=payload.acknowledged_by_name,
+        operator=operator,
         notes=payload.notes,
         expected_version=payload.expected_version,
     )
@@ -120,6 +124,7 @@ async def acknowledge_alert(
 async def resolve_alert(
     payload: AlertResolveRequest,
     alert_id: uuid.UUID = Path(..., description="Target alert UUID"),
+    operator: OperatorContext = Depends(get_current_operator),
     service: AlertService = Depends(get_alert_service),
 ):
     """
@@ -127,10 +132,13 @@ async def resolve_alert(
     
     Guarantees:
     - Rejects already resolved alerts with HTTP 409 Conflict.
+    - Operator identity is enforced from authentication boundary.
+    - Appends an immutable AlertTransition audit record atomically.
     - Optimistic concurrency control via expected_version check.
     """
     updated = await service.resolve_alert(
         alert_id=alert_id,
+        operator=operator,
         notes=payload.notes,
         expected_version=payload.expected_version,
     )

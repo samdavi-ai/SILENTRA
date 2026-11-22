@@ -330,7 +330,8 @@ async def test_alert_api_lifecycle_and_concurrency(seeded_api):
     # 5. Acknowledge alert successfully (advances version 1 -> 2)
     resp_ack = await client.post(
         f"/api/v1/alerts/{alert_id}/acknowledge",
-        json={"acknowledged_by_name": "Librarian Smith", "expected_version": 1},
+        json={"notes": "Investigating acoustic spike", "expected_version": 1},
+        headers={"Authorization": "Bearer Librarian Smith"},
     )
     assert resp_ack.status_code == 200
     ack_data = resp_ack.json()
