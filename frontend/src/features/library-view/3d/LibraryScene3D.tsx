@@ -13,6 +13,7 @@ import { CameraControls3D, CameraControlsHandle } from './CameraControls3D';
 import { AcousticHeatmapMesh3D, AcousticHoverInfo } from './AcousticHeatmapMesh3D';
 import { AcousticHeatmapLegend } from '../../noise-monitoring/components/AcousticHeatmapLegend';
 import { AcousticHeatmapControls } from '../../noise-monitoring/components/AcousticHeatmapControls';
+import { BenchmarkCollector3D } from './BenchmarkCollector3D';
 import { SharedAcousticField, AcousticDataOrigin } from '../../../types/acoustic';
 import { INITIAL_ACOUSTIC_SOURCES } from '../../noise-monitoring/data/demoAcousticSources';
 import { INITIAL_ZONE_ACOUSTIC_CONFIGS } from '../../noise-monitoring/data/acousticZoneConfig';
@@ -207,6 +208,16 @@ export const LibraryScene3D: React.FC<LibraryScene3DProps> = ({
     }
   };
 
+  const handleToggleHeatmapDirect = (visible: boolean) => {
+    if (externalIsHeatmapActive !== undefined && onToggleHeatmap) {
+      if (visible !== isHeatmapVisible) {
+        onToggleHeatmap();
+      }
+    } else {
+      setInternalHeatmapActive(visible);
+    }
+  };
+
   const handleChangeOrigin = (origin: AcousticDataOrigin) => {
     if (onChangeHeatmapOrigin) {
       onChangeHeatmapOrigin(origin);
@@ -304,6 +315,7 @@ export const LibraryScene3D: React.FC<LibraryScene3DProps> = ({
           toneMappingExposure: 1.05,
         }}
         className="w-full h-full"
+        onPointerMissed={() => onSeatSelect(null)}
       >
         {/* Uniform Restrained Facility Ambient Light */}
         <ambientLight intensity={0.60} color="#F4F6F4" />
@@ -362,6 +374,17 @@ export const LibraryScene3D: React.FC<LibraryScene3DProps> = ({
 
         {/* Bounded Camera Controls */}
         <CameraControls3D ref={cameraControlsRef} />
+
+        {/* Automated Performance Benchmark Collector (Phase 4.2.1) */}
+        {searchParams.get('bench') === 'true' && (
+          <BenchmarkCollector3D
+            floorData={floorData}
+            setHeatmapVisible={handleToggleHeatmapDirect}
+            setHeatmapOpacity={handleChangeOpacity}
+            setSelectedZoneId={handleSelectZone}
+            setHeatmapOrigin={handleChangeOrigin}
+          />
+        )}
       </Canvas>
 
       {/* ============================================================================== */}

@@ -43,7 +43,14 @@ export const LibraryViewPage: React.FC = () => {
   useEffect(() => {
     const seatParam = searchParams.get('seat');
     if (seatParam) {
-      selectSeat(seatParam);
+      const found = FLOOR_1_CAD_DATA.seats.find(
+        (s) => s.id.toLowerCase() === seatParam.toLowerCase() || s.seatCode.toLowerCase() === seatParam.toLowerCase()
+      );
+      if (found) {
+        selectSeat(found.id);
+      } else {
+        selectSeat(seatParam);
+      }
     }
     const floorParam = searchParams.get('floor');
     if (floorParam) {
