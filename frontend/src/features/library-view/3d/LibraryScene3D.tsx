@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
+import * as THREE from 'three';
 import { FloorPlanData, ArchitecturalSeat } from '../../../types/spatial';
 import { DEFAULT_ISOMETRIC_CAMERA } from '../../../utils/coordinateTransform3D';
 import { FloorMesh3D } from './FloorMesh3D';
@@ -53,7 +54,7 @@ export const LibraryScene3D: React.FC<LibraryScene3DProps> = ({
     }
   };
 
-  // Reset Camera
+  // Reset Camera to default isometric viewpoint
   const handleResetCamera = () => {
     setActiveCameraMode('iso');
     cameraControlsRef.current?.resetCamera();
@@ -65,7 +66,7 @@ export const LibraryScene3D: React.FC<LibraryScene3DProps> = ({
     cameraControlsRef.current?.fitEntireFloor();
   };
 
-  // Toggle Top-Down Plan View vs Isometric
+  // Toggle Top-Down Plan View vs Isometric Perspective
   const handleToggleTopView = () => {
     if (activeCameraMode === 'iso') {
       setActiveCameraMode('top');
@@ -79,10 +80,10 @@ export const LibraryScene3D: React.FC<LibraryScene3DProps> = ({
   return (
     <div 
       ref={containerRef} 
-      className={cn("relative w-full h-full bg-[#E8ECE7] overflow-hidden select-none", className)}
+      className={cn("relative w-full h-full bg-[#E5E9E4] overflow-hidden select-none", className)}
     >
       {/* ============================================================================== */}
-      {/* 1. REACT THREE FIBER CANVAS */}
+      {/* 1. REACT THREE FIBER CANVAS WITH ACES FILMIC TONE MAPPING */}
       {/* ============================================================================== */}
       <Canvas
         shadows
@@ -96,40 +97,43 @@ export const LibraryScene3D: React.FC<LibraryScene3DProps> = ({
           antialias: true,
           powerPreference: 'high-performance',
           alpha: true,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.05,
         }}
         className="w-full h-full"
       >
-        {/* Illumination: Key Directional Sun Light with Soft Contact Shadows */}
-        <ambientLight intensity={0.65} color="#F8FAFC" />
+        {/* Uniform Restrained Facility Ambient Light */}
+        <ambientLight intensity={0.60} color="#F4F6F4" />
         
+        {/* Primary Key Sun Light with Soft Contact Shadows */}
         <directionalLight
-          position={[24, 34, 20]}
-          intensity={1.25}
-          color="#FFFFFF"
+          position={[22, 32, 18]}
+          intensity={1.15}
+          color="#FFFDF9"
           castShadow
           shadow-mapSize-width={2048}
           shadow-mapSize-height={2048}
           shadow-camera-near={0.5}
-          shadow-camera-far={80}
-          shadow-camera-left={-22}
-          shadow-camera-right={22}
-          shadow-camera-top={18}
-          shadow-camera-bottom={-18}
-          shadow-bias={-0.0004}
+          shadow-camera-far={75}
+          shadow-camera-left={-20}
+          shadow-camera-right={20}
+          shadow-camera-top={15}
+          shadow-camera-bottom={-15}
+          shadow-bias={-0.0003}
         />
 
-        {/* Secondary Architectural Ambient Fill Light */}
+        {/* Secondary Architectural Diffuse Ambient Fill */}
         <directionalLight 
-          position={[-20, 22, -20]} 
-          intensity={0.4} 
-          color="#94A3B8" 
+          position={[-18, 22, -18]} 
+          intensity={0.35} 
+          color="#E2E8F0" 
         />
 
-        {/* Subtle Warm Ground Bounce */}
+        {/* Natural Ground Bounce Light */}
         <hemisphereLight 
-          color="#FFFFFF" 
-          groundColor="#CBD5E1" 
-          intensity={0.3} 
+          color="#F8FAFC" 
+          groundColor="#DCE2DC" 
+          intensity={0.25} 
         />
 
         {/* 3D Architectural Scene Layers */}
@@ -173,7 +177,7 @@ export const LibraryScene3D: React.FC<LibraryScene3DProps> = ({
           className={cn(
             "p-1.5 rounded transition-colors",
             activeCameraMode === 'top' 
-              ? "bg-forest text-white" 
+              ? "bg-forest text-white shadow-xs" 
               : "text-surface-charcoal/70 hover:text-surface-charcoal hover:bg-surface-grey"
           )}
         >
@@ -237,8 +241,8 @@ export const LibraryScene3D: React.FC<LibraryScene3DProps> = ({
           <span className="text-surface-charcoal/80 font-medium">Unknown (HW Disconnected)</span>
         </div>
         <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-surface-border">
-          <span className="w-2 h-2 rounded-full bg-[#D9A441] border border-amber-600" />
-          <span className="text-surface-charcoal/80 font-medium">Hardware Prototype (S001 / S002)</span>
+          <span className="w-2 h-2 rounded-xs bg-[#173D30] border border-[#C59B27]" />
+          <span className="text-surface-charcoal/80 font-medium">Hardware IoT Node (S001 / S002)</span>
         </div>
       </div>
     </div>

@@ -23,8 +23,7 @@ export const WallsMesh3D: React.FC<WallsMesh3DProps> = ({
         const midY = (wall.startY + wall.endY) / 2;
 
         // In 2D: X runs East, Y runs North
-        // In 3D: X runs East, Z runs South (Z = 12 - Y)
-        // Delta 3D: dz = -dy
+        // In 3D: X runs East, Z runs South (Z = 12 - Y), dz = -dy
         const angle3D = Math.atan2(-dy, dx);
 
         // Determine height based on wall type and cutaway view
@@ -38,7 +37,7 @@ export const WallsMesh3D: React.FC<WallsMesh3DProps> = ({
           if (isCutaway && isSouthOrEastExterior) {
             height = 0.85; // Architectural cutaway sill height for front walls
           } else {
-            height = 3.0;  // Full back walls
+            height = 3.0;  // Full exterior envelope back walls
           }
         } else if (wall.wallType === 'GLASS') {
           height = isCutaway ? 2.0 : 2.6;
@@ -49,44 +48,63 @@ export const WallsMesh3D: React.FC<WallsMesh3DProps> = ({
 
         const [sX, sY, sZ] = world2DToScene3D(midX, midY, height / 2);
 
+        // ====================================================================
+        // A. ACOUSTIC GLAZED GLASS WALLS (Collaborative Group Rooms)
+        // ====================================================================
         if (wall.wallType === 'GLASS') {
-          // Acoustic Glass Wall with Top and Bottom Metal Framing
+          // Calculate vertical mullion divisions (every ~2.0m)
+          const mullionCount = Math.max(1, Math.floor(length / 2.0));
+          const mullionSpacing = length / mullionCount;
+
           return (
             <group 
               key={wall.id} 
               position={[sX, sY, sZ]} 
               rotation={[0, angle3D, 0]}
             >
-              {/* Glass Glazed Panel */}
+              {/* Architectural Acoustic Tempered Glass Panel */}
               <mesh castShadow receiveShadow>
-                <boxGeometry args={[length, height - 0.12, 0.04]} />
+                <boxGeometry args={[length, height - 0.10, 0.025]} />
                 <meshStandardMaterial 
-                  color="#A7C7B7" 
+                  color="#A4C6B8" 
                   transparent 
-                  opacity={0.32} 
-                  roughness={0.08} 
-                  metalness={0.1} 
+                  opacity={0.24} 
+                  roughness={0.06} 
+                  metalness={0.12} 
                 />
               </mesh>
 
-              {/* Bottom Frame Rail */}
-              <mesh position={[0, -height / 2 + 0.04, 0]}>
-                <boxGeometry args={[length, 0.08, wall.thickness]} />
-                <meshStandardMaterial color="#334155" roughness={0.4} metalness={0.6} />
+              {/* Bottom Aluminum Base Shoe Channel */}
+              <mesh position={[0, -height / 2 + 0.03, 0]}>
+                <boxGeometry args={[length, 0.06, wall.thickness]} />
+                <meshStandardMaterial color="#2D3748" roughness={0.35} metalness={0.65} />
               </mesh>
 
-              {/* Top Frame Rail */}
-              <mesh position={[0, height / 2 - 0.03, 0]}>
-                <boxGeometry args={[length, 0.06, wall.thickness]} />
-                <meshStandardMaterial color="#334155" roughness={0.4} metalness={0.6} />
+              {/* Top Aluminum Header Track */}
+              <mesh position={[0, height / 2 - 0.025, 0]}>
+                <boxGeometry args={[length, 0.05, wall.thickness]} />
+                <meshStandardMaterial color="#2D3748" roughness={0.35} metalness={0.65} />
               </mesh>
+
+              {/* Vertical Architectural Aluminum Mullions */}
+              {Array.from({ length: mullionCount - 1 }).map((_, idx) => {
+                const mX = -length / 2 + (idx + 1) * mullionSpacing;
+                return (
+                  <mesh key={`mullion-${idx}`} position={[mX, 0, 0]}>
+                    <boxGeometry args={[0.035, height - 0.08, wall.thickness * 0.7]} />
+                    <meshStandardMaterial color="#2D3748" roughness={0.35} metalness={0.65} />
+                  </mesh>
+                );
+              })}
             </group>
           );
         }
 
-        // Solid Architectural Wall (Exterior or Partition)
-        const wallColor = wall.wallType === 'EXTERIOR' ? '#EAECE9' : '#F4F5F2';
-        const capColor = '#D5DDD4';
+        // ====================================================================
+        // B. SOLID ARCHITECTURAL WALLS (Exterior Envelope & Acoustic Partitions)
+        // ====================================================================
+        const wallCoreColor = wall.wallType === 'EXTERIOR' ? '#EAECE7' : '#EFF1EC';
+        const copingCapColor = '#CCD4CC';
 
         return (
           <group 
@@ -94,31 +112,33 @@ export const WallsMesh3D: React.FC<WallsMesh3DProps> = ({
             position={[sX, sY, sZ]} 
             rotation={[0, angle3D, 0]}
           >
-            {/* Main Wall Core */}
+            {/* Main Solid Wall Core */}
             <mesh castShadow receiveShadow>
               <boxGeometry args={[length, height, wall.thickness]} />
               <meshStandardMaterial 
-                color={wallColor} 
-                roughness={0.88} 
-                metalness={0.05} 
+                color={wallCoreColor} 
+                roughness={0.90} 
+                metalness={0.02} 
               />
             </mesh>
 
             {/* Architectural Coping / Top Trim Cap */}
-            <mesh position={[0, height / 2 + 0.02, 0]}>
-              <boxGeometry args={[length + 0.02, 0.04, wall.thickness + 0.04]} />
+            <mesh position={[0, height / 2 + 0.015, 0]}>
+              <boxGeometry args={[length + 0.02, 0.03, wall.thickness + 0.03]} />
               <meshStandardMaterial 
-                color={capColor} 
-                roughness={0.9} 
+                color={copingCapColor} 
+                roughness={0.92} 
+                metalness={0.02} 
               />
             </mesh>
 
-            {/* Architectural Base Skirting Board */}
-            <mesh position={[0, -height / 2 + 0.05, 0]}>
-              <boxGeometry args={[length, 0.10, wall.thickness + 0.02]} />
+            {/* Architectural Base Skirting Board / Baseboard */}
+            <mesh position={[0, -height / 2 + 0.04, 0]}>
+              <boxGeometry args={[length, 0.08, wall.thickness + 0.015]} />
               <meshStandardMaterial 
-                color="#CBD5E1" 
-                roughness={0.8} 
+                color="#94A3B8" 
+                roughness={0.7} 
+                metalness={0.25} 
               />
             </mesh>
           </group>
