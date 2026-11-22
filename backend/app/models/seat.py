@@ -48,6 +48,7 @@ class Seat(Base, TimestampMixin):
 
     __table_args__ = (
         UniqueConstraint("floor_id", "seat_code", name="uq_seats_floor_seat_code"),
+        Index("idx_seats_zone_id", "zone_id"),
     )
 
 

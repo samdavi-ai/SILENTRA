@@ -4,18 +4,22 @@ SILENTRA — Deterministic & Idempotent Database Seeder
 Seeds the canonical library configuration:
 - Floors: L1 Ground Floor, L2 Silent Research, L3 Periodicals
 - Zones for L1: ZN-01A (Quiet), ZN-01B (General), ZN-01C (Collaborative)
-- Prototype ESP32 hardware device
+- Prototype ESP32 hardware device (OFFLINE standby, uncommissioned, no fake IP or telemetry)
 - 24 L1 Seats:
     - 2 Hardware-designated seats (FL01-ZNA-S001, FL01-ZNA-S002)
     - 22 DEMO seats (FL01-ZNA-S003 through FL01-ZNA-S024)
-- Sensor pin assignments for prototype hardware
-- Default librarian staff user
+- Sensor pin assignments for prototype hardware (clearly marked as prototype/uncalibrated)
+- Default librarian staff user (cryptographically hashed with scrypt, strictly guarded in production)
 """
+import os
 import uuid
 from typing import Dict, Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
+from app.core.logging import get_logger
+from app.core.security import get_password_hash
 from app.models.user import User
 from app.models.facility import Floor, Zone
 from app.models.seat import Seat
@@ -29,6 +33,8 @@ from app.schemas.enums import (
     UserRole,
     ZoneType,
 )
+
+logger = get_logger("db.seed")
 
 
 async def seed_database(session: AsyncSession) -> Dict[str, int]:
@@ -46,22 +52,50 @@ async def seed_database(session: AsyncSession) -> Dict[str, int]:
         "sensor_assignments": 0,
     }
 
-    # 1. Seed Librarian User
-    librarian_email = "librarian@silentra.local"
-    existing_user = (await session.execute(
-        select(User).where(User.email == librarian_email)
-    )).scalar_one_or_none()
+    # 1. Seed Staff / Administrator User
+    is_production = settings.ENVIRONMENT.lower() == "production"
 
-    if not existing_user:
-        user = User(
-            email=librarian_email,
-            hashed_password="scrypt$silentra_dev_password_hash",
-            full_name="Lead Librarian",
-            role=UserRole.LIBRARIAN,
-            is_active=True,
-        )
-        session.add(user)
-        created_counts["users"] += 1
+    if is_production:
+        admin_password = os.environ.get("SILENTRA_ADMIN_PASSWORD")
+        if not admin_password:
+            logger.warning(
+                "Production environment active: Default development librarian account seeding is "
+                "prohibited without an explicit SILENTRA_ADMIN_PASSWORD environment variable. Skipping user seed."
+            )
+        else:
+            admin_email = os.environ.get("SILENTRA_ADMIN_EMAIL", "admin@silentra.org")
+            existing_admin = (await session.execute(
+                select(User).where(User.email == admin_email)
+            )).scalar_one_or_none()
+
+            if not existing_admin:
+                user = User(
+                    email=admin_email,
+                    hashed_password=get_password_hash(admin_password),
+                    full_name=os.environ.get("SILENTRA_ADMIN_NAME", "System Administrator"),
+                    role=UserRole.ADMIN,
+                    is_active=True,
+                )
+                session.add(user)
+                created_counts["users"] += 1
+    else:
+        # Development / Testing environment
+        librarian_email = "librarian@silentra.local"
+        existing_user = (await session.execute(
+            select(User).where(User.email == librarian_email)
+        )).scalar_one_or_none()
+
+        if not existing_user:
+            dev_password = os.environ.get("DEV_LIBRARIAN_PASSWORD", "silentra_dev_password_insecure")
+            user = User(
+                email=librarian_email,
+                hashed_password=get_password_hash(dev_password),
+                full_name="Lead Librarian",
+                role=UserRole.LIBRARIAN,
+                is_active=True,
+            )
+            session.add(user)
+            created_counts["users"] += 1
 
     # 2. Seed Floors
     floor_configs = [
@@ -116,7 +150,7 @@ async def seed_database(session: AsyncSession) -> Dict[str, int]:
     zone_b = zones_by_code["ZN-01B"]
     zone_c = zones_by_code["ZN-01C"]
 
-    # 4. Seed Prototype Hardware Device
+    # 4. Seed Prototype Hardware Device (Honest Standby Record)
     device_code = "ESP32-DEV-PROTOTYPE-01"
     existing_device = (await session.execute(
         select(Device).where(Device.device_code == device_code)
@@ -126,10 +160,14 @@ async def seed_database(session: AsyncSession) -> Dict[str, int]:
         device = Device(
             device_code=device_code,
             mac_address="AA:BB:CC:DD:EE:01",
-            ip_address="192.168.1.150",
-            firmware_version="1.0.0",
+            ip_address=None,  # No DHCP address claimed before physical network connection
+            firmware_version="1.0.0-dev",
             floor_id=floor_1.id,
             status=DeviceStatus.OFFLINE,
+            last_seen_at=None,
+            wifi_rssi_dbm=None,
+            free_heap_bytes=None,
+            uptime_seconds=None,
         )
         session.add(device)
         await session.flush()
@@ -181,13 +219,13 @@ async def seed_database(session: AsyncSession) -> Dict[str, int]:
         else:
             seats_by_code[seat_code] = existing_seat
 
-    # 6. Seed Sensor Assignments for Prototype Device
+    # 6. Seed Sensor Assignments for Prototype Device (Explicit Prototype/Standby Semantics)
     assignments = [
-        {"channel_or_pin": "GPIO_14", "sensor_type": SensorType.MICROSWITCH, "target_seat_id": seats_by_code["FL01-ZNA-S001"].id, "desc": "Seat 1 KW11-3Z Microswitch"},
-        {"channel_or_pin": "GPIO_27", "sensor_type": SensorType.MICROSWITCH, "target_seat_id": seats_by_code["FL01-ZNA-S002"].id, "desc": "Seat 2 KW11-3Z Microswitch"},
-        {"channel_or_pin": "GPIO_32", "sensor_type": SensorType.BREAKBEAM, "target_floor_id": floor_1.id, "desc": "Main Portal Entry Gate Beam A"},
-        {"channel_or_pin": "GPIO_33", "sensor_type": SensorType.BREAKBEAM, "target_floor_id": floor_1.id, "desc": "Main Portal Exit Gate Beam B"},
-        {"channel_or_pin": "I2S_PORT0", "sensor_type": SensorType.I2S_MIC, "target_zone_id": zone_a.id, "desc": "Zone A INMP441 Microphone"},
+        {"channel_or_pin": "GPIO_14", "sensor_type": SensorType.MICROSWITCH, "target_seat_id": seats_by_code["FL01-ZNA-S001"].id, "desc": "Seat 1 KW11-3Z Microswitch (Prototype Bench)"},
+        {"channel_or_pin": "GPIO_27", "sensor_type": SensorType.MICROSWITCH, "target_seat_id": seats_by_code["FL01-ZNA-S002"].id, "desc": "Seat 2 KW11-3Z Microswitch (Prototype Bench)"},
+        {"channel_or_pin": "GPIO_32", "sensor_type": SensorType.BREAKBEAM, "target_floor_id": floor_1.id, "desc": "Main Portal Entry Gate Beam A (Prototype Bench)"},
+        {"channel_or_pin": "GPIO_33", "sensor_type": SensorType.BREAKBEAM, "target_floor_id": floor_1.id, "desc": "Main Portal Exit Gate Beam B (Prototype Bench)"},
+        {"channel_or_pin": "I2S_PORT0", "sensor_type": SensorType.I2S_MIC, "target_zone_id": zone_a.id, "desc": "Zone A INMP441 Microphone (Uncalibrated Standby)"},
     ]
 
     for sa in assignments:

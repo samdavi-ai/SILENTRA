@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from app.core.config import settings
 from app.core.logging import get_logger
+from sqlalchemy import event
 
 logger = get_logger("db.session")
 
@@ -23,6 +24,17 @@ engine: AsyncEngine = create_async_engine(
     pool_pre_ping=True,
     future=True,
 )
+
+
+@event.listens_for(engine.sync_engine, "connect")
+def _set_sqlite_pragma(dbapi_connection, connection_record):
+    """Enforce foreign key constraints on SQLite connections to match PostgreSQL semantics."""
+    try:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+    except Exception:
+        pass
 
 # Async session factory
 AsyncSessionLocal = async_sessionmaker(

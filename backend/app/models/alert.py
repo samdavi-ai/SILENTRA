@@ -4,7 +4,7 @@ SILENTRA — Alert & Alert Transition Models
 import uuid
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
-from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Index, Integer, JSON, String, UniqueConstraint, Uuid
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Enum, Float, ForeignKey, Index, Integer, JSON, String, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
@@ -30,7 +30,7 @@ class Alert(Base, TimestampMixin):
     __tablename__ = "alerts"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    event_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    event_id: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     alert_type: Mapped[AlertType] = mapped_column(
         Enum(AlertType, native_enum=False),
         default=AlertType.NOISE_VIOLATION,
@@ -96,6 +96,10 @@ class Alert(Base, TimestampMixin):
     )
 
     __table_args__ = (
+        CheckConstraint(
+            "NOT (is_verified_spl = TRUE AND calibration_status = 'UNCALIBRATED')",
+            name="ck_alert_verified_calibration",
+        ),
         Index("idx_alerts_status_severity", "lifecycle_status", "alert_severity"),
         Index("idx_alerts_floor_zone", "floor_id", "zone_id"),
     )

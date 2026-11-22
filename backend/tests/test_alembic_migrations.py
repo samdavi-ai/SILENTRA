@@ -20,7 +20,12 @@ def alembic_cfg(tmp_path):
     async_db_url = f"sqlite+aiosqlite:///{test_db_path}"
     sync_db_url = f"sqlite:///{test_db_path}"
 
-    cfg = Config("alembic.ini")
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    ini_path = os.path.join(base_dir, "alembic.ini")
+    script_loc = os.path.join(base_dir, "alembic")
+
+    cfg = Config(ini_path)
+    cfg.set_main_option("script_location", script_loc)
     cfg.set_main_option("sqlalchemy.url", async_db_url)
     return cfg, sync_db_url
 

@@ -159,6 +159,7 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('floor_id', 'seat_code', name='uq_seats_floor_seat_code')
     )
+    op.create_index('idx_seats_zone_id', 'seats', ['zone_id'], unique=False)
     op.create_table('alerts',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('event_id', sa.String(length=64), nullable=False),
@@ -196,6 +197,7 @@ def upgrade() -> None:
     sa.Column('notes', sa.String(length=500), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.CheckConstraint("NOT (is_verified_spl = TRUE AND calibration_status = 'UNCALIBRATED')", name='ck_alert_verified_calibration'),
     sa.ForeignKeyConstraint(['acknowledged_by_id'], ['users.id'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['device_id'], ['devices.id'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['floor_id'], ['floors.id'], ondelete='RESTRICT'),
@@ -205,7 +207,7 @@ def upgrade() -> None:
     )
     op.create_index('idx_alerts_floor_zone', 'alerts', ['floor_id', 'zone_id'], unique=False)
     op.create_index('idx_alerts_status_severity', 'alerts', ['lifecycle_status', 'alert_severity'], unique=False)
-    op.create_index(op.f('ix_alerts_event_id'), 'alerts', ['event_id'], unique=False)
+    op.create_index(op.f('ix_alerts_event_id'), 'alerts', ['event_id'], unique=True)
     op.create_table('occupancy_events',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('seat_id', sa.Uuid(), nullable=False),
@@ -301,6 +303,7 @@ def downgrade() -> None:
     op.drop_index('idx_alerts_status_severity', table_name='alerts')
     op.drop_index('idx_alerts_floor_zone', table_name='alerts')
     op.drop_table('alerts')
+    op.drop_index('idx_seats_zone_id', table_name='seats')
     op.drop_table('seats')
     op.drop_index('idx_noise_readings_zone_time', table_name='noise_readings')
     op.drop_index('idx_noise_readings_floor_time', table_name='noise_readings')

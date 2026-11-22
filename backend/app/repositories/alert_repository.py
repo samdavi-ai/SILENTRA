@@ -3,7 +3,7 @@ SILENTRA — Alert & Alert Transition Repositories
 """
 import uuid
 from datetime import datetime, timezone
-from typing import Optional, Sequence, List
+from typing import Optional, Sequence, List, Tuple, Union, Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -111,18 +111,79 @@ class AlertRepository(BaseRepository[Alert]):
         return result.scalars().all()
 
     async def update_with_optimistic_lock(self, alert: Alert, expected_version: int) -> Alert:
-        """Updates an alert checking that the version matches expected_version."""
+        """
+        Updates an alert checking that the version matches expected_version.
+        Uses database-level conditional UPDATE for atomic concurrency protection.
+        """
         current = await self.get_by_id(alert.id)
         if not current:
             raise ValueError(f"Alert with ID {alert.id} does not exist.")
         if current.version != expected_version:
             raise AlertConcurrencyConflictError(alert.id, expected_version, current.version)
 
-        alert.version = expected_version + 1
-        alert.last_update_timestamp = datetime.now(timezone.utc)
+        new_version = expected_version + 1
+        now = datetime.now(timezone.utc)
+
+        # Atomic check-and-set UPDATE
+        stmt = (
+            update(Alert)
+            .where(Alert.id == alert.id, Alert.version == expected_version)
+            .values(version=new_version, last_update_timestamp=now)
+        )
+        res = await self.session.execute(stmt)
+        if res.rowcount == 0:
+            current_recheck = await self.get_by_id(alert.id)
+            actual_version = current_recheck.version if current_recheck else -1
+            raise AlertConcurrencyConflictError(alert.id, expected_version, actual_version)
+
+        alert.version = new_version
+        alert.last_update_timestamp = now
         merged = await self.session.merge(alert)
         await self.session.flush()
         return merged
+
+    async def record_transition_atomic(
+        self,
+        alert_id: uuid.UUID,
+        expected_version: int,
+        transition: AlertTransition,
+        **alert_updates: Any,
+    ) -> Tuple[Alert, AlertTransition]:
+        """
+        Atomically updates the alert and appends an immutable transition record
+        within a transactional savepoint.
+        If transition insertion fails or version conflict occurs, the savepoint
+        rolls back all changes, guaranteeing the alert is never left partially updated.
+        """
+        async with self.session.begin_nested():
+            alert = await self.get_by_id(alert_id)
+            if not alert:
+                raise ValueError(f"Alert with ID {alert_id} does not exist.")
+            if alert.version != expected_version:
+                raise AlertConcurrencyConflictError(alert_id, expected_version, alert.version)
+
+            new_version = expected_version + 1
+            new_seq = alert.sequence_number + 1
+
+            # 1. Update alert
+            alert.version = new_version
+            alert.sequence_number = new_seq
+            alert.last_update_timestamp = datetime.now(timezone.utc)
+            for k, v in alert_updates.items():
+                setattr(alert, k, v)
+
+            # 2. Synchronize transition
+            transition.alert_id = alert.id
+            transition.event_id = alert.event_id
+            transition.floor_id = alert.floor_id
+            transition.zone_id = alert.zone_id
+            transition.sequence_number = new_seq
+            transition.version = new_version
+
+            self.session.add(transition)
+            await self.session.flush()
+
+        return alert, transition
 
     async def acknowledge_alert(
         self,
