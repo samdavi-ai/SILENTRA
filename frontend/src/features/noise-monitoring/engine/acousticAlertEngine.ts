@@ -380,6 +380,9 @@ export class AcousticAlertEngine {
             version: state.activeAlert.version,
           });
 
+          // Sync to repository if attached
+          this.syncActiveAlertToRepository(state.activeAlert);
+
           return state.activeAlert;
         }
 
@@ -508,6 +511,9 @@ export class AcousticAlertEngine {
             version: state.activeAlert.version,
           });
 
+          // Sync to repository if attached
+          this.syncActiveAlertToRepository(state.activeAlert);
+
           state.recoveryStartTimestampMs = null;
           state.recoveryDurationMs = 0;
           return state.activeAlert;
@@ -541,7 +547,24 @@ export class AcousticAlertEngine {
       state.activeAlert.lastUpdateTimestamp = new Date(currentTimestampMs).toISOString();
       state.activeAlert.version += 1;
       state.maxObservedDb = state.activeAlert.maxObservedDb;
+      this.syncActiveAlertToRepository(state.activeAlert);
     }
+  }
+
+  /**
+   * Helper: Synchronize active alert state changes to the attached repository.
+   */
+  private syncActiveAlertToRepository(alert: AcousticAlert): void {
+    if (this.repository) {
+      this.repository.updateAlert(alert).catch(() => {});
+    }
+  }
+
+  /**
+   * Helper: Wait for any pending asynchronous repository writes to settle.
+   */
+  public async syncPendingRepositoryOperations(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 5));
   }
 
   /**
