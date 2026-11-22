@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { FloorPlanData, ArchitecturalSeat } from '../../../types/spatial';
@@ -37,6 +38,38 @@ export const LibraryScene3D: React.FC<LibraryScene3DProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isCutaway, setIsCutaway] = useState(true);
   const [activeCameraMode, setActiveCameraMode] = useState<'iso' | 'top'>('iso');
+  const [searchParams] = useSearchParams();
+
+  // Support camera presets and walls query parameters for deep-linking and visual verification
+  useEffect(() => {
+    const wallsParam = searchParams.get('walls');
+    if (wallsParam === 'full') {
+      setIsCutaway(false);
+    } else if (wallsParam === 'cutaway') {
+      setIsCutaway(true);
+    }
+
+    const camParam = searchParams.get('cam');
+    if (camParam === 'zones') {
+      // Perspective framing all three zone annotations
+      const timer = setTimeout(() => {
+        cameraControlsRef.current?.setPresetView([10, 18, 18], [4, 1.5, -3]);
+      }, 100);
+      return () => clearTimeout(timer);
+    } else if (camParam === 'stacks') {
+      // Close-up framing bookshelf ranges and study tables
+      const timer = setTimeout(() => {
+        cameraControlsRef.current?.setPresetView([14, 10, 16], [3, 1.2, 5.5]);
+      }, 100);
+      return () => clearTimeout(timer);
+    } else if (camParam === 'hw') {
+      // Close-up framing physical hardware prototype seats S001 and S002
+      const timer = setTimeout(() => {
+        cameraControlsRef.current?.setPresetView([-10, 5, -2], [-14.5, 0.5, -8]);
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [searchParams]);
 
   // Handle Fullscreen toggle
   const toggleFullscreen = async () => {

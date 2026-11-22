@@ -10,6 +10,7 @@ export interface CameraControlsHandle {
   fitEntireFloor: () => void;
   setTopDownView: () => void;
   setIsometricView: () => void;
+  setPresetView: (pos: [number, number, number], target: [number, number, number]) => void;
 }
 
 export const CameraControls3D = forwardRef<CameraControlsHandle>((_props, ref) => {
@@ -46,6 +47,14 @@ export const CameraControls3D = forwardRef<CameraControlsHandle>((_props, ref) =
       controlsRef.current.target.set(0, 0, 0);
       camera.position.set(...DEFAULT_ISOMETRIC_CAMERA.position);
       camera.lookAt(0, 0, 0);
+      controlsRef.current.update();
+    },
+
+    setPresetView: (pos: [number, number, number], target: [number, number, number]) => {
+      if (!controlsRef.current) return;
+      controlsRef.current.target.set(...target);
+      camera.position.set(...pos);
+      camera.lookAt(...target);
       controlsRef.current.update();
     },
   }));
