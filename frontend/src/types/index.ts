@@ -2,6 +2,8 @@
  * SILENTRA — Strict Domain & UI Type Definitions
  */
 
+export * from './acoustic.ts';
+
 export type OccupancyStatus = 
   | 'AVAILABLE' 
   | 'OCCUPIED' 
