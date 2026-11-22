@@ -14,6 +14,8 @@ from app.core.exceptions import (
     DomainConflictError,
     DomainValidationError,
 )
+from app.db.session import AsyncSessionLocal
+from app.mqtt import TelemetryIngestionPipeline, MqttSubscriber
 
 logger = get_logger("app.main")
 
@@ -29,7 +31,22 @@ async def lifespan(app: FastAPI):
         settings.ENVIRONMENT,
         settings.APP_MODE.value,
     )
+
+    subscriber = None
+    if settings.ENABLE_MQTT_SUBSCRIBER and settings.ENVIRONMENT != "testing":
+        try:
+            pipeline = TelemetryIngestionPipeline(session_factory=AsyncSessionLocal)
+            subscriber = MqttSubscriber(pipeline)
+            app.state.mqtt_subscriber = subscriber
+            await subscriber.start()
+            logger.info("MQTT Telemetry Subscriber initialized on application startup.")
+        except Exception as exc:
+            logger.warning("Could not start MQTT Telemetry Subscriber: %s", exc)
+
     yield
+
+    if subscriber:
+        await subscriber.stop()
     logger.info("Shutting down %s...", settings.APP_NAME)
 
 

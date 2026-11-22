@@ -2,7 +2,7 @@
 SILENTRA — Health and Readiness Diagnostic Endpoints
 """
 import time
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Request, status
 from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.db.session import check_database_connection
@@ -55,23 +55,25 @@ async def get_db_readiness():
 
 
 @router.get("/health/mqtt", summary="MQTT Broker Connectivity Probe")
-async def get_mqtt_health():
+async def get_mqtt_health(request: Request):
     """
-    Truthful Mosquitto MQTT broker reachability check.
+    Truthful Mosquitto MQTT broker reachability and subscriber health check.
     Returns HTTP 200 if socket responds; HTTP 503 if unreachable.
+    Includes active subscriber daemon and telemetry ingestion metrics if initialized.
     """
     is_connected, details = await check_mqtt_connection()
+    response_data = {
+        "status": "ready" if is_connected else "unhealthy",
+        "mqtt": details,
+    }
+    if hasattr(request.app.state, "mqtt_subscriber") and request.app.state.mqtt_subscriber:
+        response_data["subscriber"] = request.app.state.mqtt_subscriber.get_health_status()
+
     if is_connected:
-        return {
-            "status": "ready",
-            "mqtt": details,
-        }
+        return response_data
     return JSONResponse(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        content={
-            "status": "unhealthy",
-            "mqtt": details,
-        },
+        content=response_data,
     )
 
 

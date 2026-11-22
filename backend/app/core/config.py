@@ -67,6 +67,7 @@ class Settings(BaseSettings):
     MQTT_PASSWORD: str = Field(default="", repr=False)
     MQTT_KEEPALIVE: int = 60
     MQTT_TOPIC_PREFIX: str = "silentra"
+    ENABLE_MQTT_SUBSCRIBER: bool = False
 
     # Library Sensor Defaults
     PROTOTYPE_DEVICE_ID: str = "ESP32-DEV-PROTOTYPE-01"

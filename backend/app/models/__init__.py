@@ -8,6 +8,7 @@ from app.models.device import Device, SensorAssignment
 from app.models.event import OccupancyEvent, EntryExitEvent
 from app.models.acoustic import NoiseReading
 from app.models.alert import Alert, AlertTransition
+from app.models.telemetry import IngestedMessage, QuarantineMessage
 
 __all__ = [
     "User",
@@ -23,4 +24,6 @@ __all__ = [
     "NoiseReading",
     "Alert",
     "AlertTransition",
+    "IngestedMessage",
+    "QuarantineMessage",
 ]
