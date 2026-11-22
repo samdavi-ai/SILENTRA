@@ -19,11 +19,14 @@ import {
   AcousticSource, 
   AcousticZoneConfiguration, 
   AcousticDataOrigin,
-  WallAttenuationConfiguration 
+  WallAttenuationConfiguration,
+  SharedAcousticField,
+  SpatialAcousticSample
 } from '../../../types/acoustic.ts';
 import { estimateTotalSoundLevelAtPoint, Point2D } from './propagationModel.ts';
 import { isPointInPolygon } from './acousticSampling.ts';
 import { DEFAULT_WALL_ATTENUATION_CONFIG } from '../data/acousticZoneConfig.ts';
+import { roundAcousticDb } from './acousticMath.ts';
 
 export interface HeatmapColorStop {
   db: number;
@@ -98,20 +101,14 @@ export interface HeatmapGenerationOptions {
   dataOrigin: AcousticDataOrigin;
 }
 
-export interface GeneratedHeatmapResult {
-  dataUrl: string;
+export interface GeneratedHeatmapResult extends SharedAcousticField {
   widthPx: number;
   heightPx: number;
-  minObservedDb: number;
-  maxObservedDb: number;
-  dataOrigin: AcousticDataOrigin;
-  sampleCount: number;
-  isHardwareConfigured: boolean;
-  unconfiguredReason?: string;
 }
 
 /**
- * Generate a complete spatial acoustic heatmap raster.
+ * Generate a complete spatial acoustic heatmap raster and Shared Acoustic Field.
+ * Serves as the single source of truth for both 2D CAD SVG and 3D Three.js digital twin.
  */
 export function generateAcousticHeatmapRaster(
   sources: AcousticSource[],
@@ -145,6 +142,11 @@ export function generateAcousticHeatmapRaster(
     return true;
   });
 
+  const cols = Math.max(10, Math.round(widthMeters / resolutionMeters));
+  const rows = Math.max(10, Math.round(lengthMeters / resolutionMeters));
+  const dx = widthMeters / cols;
+  const dy = lengthMeters / rows;
+
   // HARDWARE DATA ORIGIN VALIDATION
   // If HARDWARE origin is selected but the physical microphone is unverified or uncalibrated,
   // do not fabricate a heatmap. Return an informative unconfigured state.
@@ -157,42 +159,98 @@ export function generateAcousticHeatmapRaster(
 
     if (!isReady) {
       return {
-        dataUrl: '',
+        dimensions: { widthMeters, lengthMeters },
+        gridResolutionMeters: resolutionMeters,
+        cols,
+        rows,
         widthPx: 0,
         heightPx: 0,
+        dataOrigin: 'HARDWARE',
+        selectedZoneId,
+        opacity,
         minObservedDb: 0,
         maxObservedDb: 0,
-        dataOrigin: 'HARDWARE',
         sampleCount: 0,
+        samples: [],
+        rasterData: null,
+        dataUrl: '',
         isHardwareConfigured: false,
         unconfiguredReason: 'Physical ESP32 microphone (Zone ZN-01A) is uncalibrated / in standby. Single-point unverified hardware cannot synthesize a spatial acoustic field.',
+        timestamp: new Date().toISOString(),
       };
     }
   }
 
-  const cols = Math.max(10, Math.round(widthMeters / resolutionMeters));
-  const rows = Math.max(10, Math.round(lengthMeters / resolutionMeters));
-  const dx = widthMeters / cols;
-  const dy = lengthMeters / rows;
-
   let minDb = 140.0;
   let maxDb = 0.0;
   let sampleCount = 0;
+  const samples: SpatialAcousticSample[] = [];
 
   // Target zone polygon filter if filtered
   const activeZone = selectedZoneId !== 'ALL' ? zones.find((z) => z.id === selectedZoneId) : null;
+  const defaultWallConfig = DEFAULT_WALL_ATTENUATION_CONFIG;
 
   // Environment fallback check for Node.js test environments
   if (typeof document === 'undefined') {
+    for (let r = 0; r < rows; r++) {
+      const worldY = lengthMeters - (r + 0.5) * dy;
+      for (let c = 0; c < cols; c++) {
+        const worldX = (c + 0.5) * dx;
+        const pt: Point2D = { x: worldX, y: worldY };
+        const enclosingZone = zones.find((z) => isPointInPolygon(pt, z.polygon)) || null;
+        const isInsideActiveZone = !activeZone || isPointInPolygon(pt, activeZone.polygon);
+
+        let ambientFloor = 32.0;
+        let wallConfig = defaultWallConfig;
+        if (enclosingZone && zoneConfigs[enclosingZone.id]) {
+          ambientFloor = zoneConfigs[enclosingZone.id]!.ambientNoiseFloorDb;
+          wallConfig = zoneConfigs[enclosingZone.id]!.wallAttenuationConfiguration;
+        }
+
+        const pointDb = isInsideActiveZone 
+          ? estimateTotalSoundLevelAtPoint(pt, provenanceFilteredSources, walls, wallConfig, ambientFloor)
+          : ambientFloor;
+
+        if (isInsideActiveZone) {
+          if (pointDb < minDb) minDb = pointDb;
+          if (pointDb > maxDb) maxDb = pointDb;
+          sampleCount++;
+        }
+
+        samples.push({
+          x: roundAcousticDb(worldX, 3),
+          y: roundAcousticDb(worldY, 3),
+          zoneId: enclosingZone?.id ?? null,
+          zoneCode: enclosingZone?.code ?? 'CIRCULATION',
+          levelDb: roundAcousticDb(pointDb, 1),
+          valueType: dataOrigin === 'HARDWARE' ? 'MEASURED' : 'ESTIMATED',
+          dataOrigin,
+          sourceProvenance: isInsideActiveZone 
+            ? (dataOrigin === 'DEMO' ? 'Synthetic demonstration noise sources (Pod A & Central Stacks)' : 'Direct-path free-field decay & provisional wall transmission loss')
+            : 'Filtered by zone selection',
+          isValid: isInsideActiveZone,
+        });
+      }
+    }
+
     return {
+      dimensions: { widthMeters, lengthMeters },
+      gridResolutionMeters: resolutionMeters,
+      cols,
+      rows,
       dataUrl: 'data:image/png;base64,mock',
       widthPx: cols,
       heightPx: rows,
-      minObservedDb: 35.0,
-      maxObservedDb: 70.0,
+      minObservedDb: roundAcousticDb(minDb > 100 ? 32.0 : minDb, 1),
+      maxObservedDb: roundAcousticDb(maxDb === 0 ? 70.0 : maxDb, 1),
       dataOrigin,
-      sampleCount: cols * rows,
+      selectedZoneId,
+      opacity,
+      sampleCount,
+      samples,
+      rasterData: null,
       isHardwareConfigured: true,
+      timestamp: new Date().toISOString(),
     };
   }
 
@@ -208,8 +266,6 @@ export function generateAcousticHeatmapRaster(
   const imgData = ctx.createImageData(cols, rows);
   const data = imgData.data;
 
-  const defaultWallConfig = DEFAULT_WALL_ATTENUATION_CONFIG;
-
   for (let r = 0; r < rows; r++) {
     // In our CAD world coordinate system, Y=0 is bottom, Y=lengthMeters is top.
     // In Canvas image raster, row 0 is top (Y=lengthMeters), row (rows-1) is bottom (Y=0).
@@ -219,29 +275,39 @@ export function generateAcousticHeatmapRaster(
       const worldX = (c + 0.5) * dx;
       const pt: Point2D = { x: worldX, y: worldY };
 
+      // Find enclosing zone config for ambient floor
+      const enclosingZone = zones.find((z) => isPointInPolygon(pt, z.polygon)) || null;
+      let ambientFloor = 32.0;
+      let wallConfig: WallAttenuationConfiguration = defaultWallConfig;
+
+      if (enclosingZone && zoneConfigs[enclosingZone.id]) {
+        ambientFloor = zoneConfigs[enclosingZone.id]!.ambientNoiseFloorDb;
+        wallConfig = zoneConfigs[enclosingZone.id]!.wallAttenuationConfiguration;
+      }
+
       // Check zone containment if zone filter is active
-      if (activeZone && !isPointInPolygon(pt, activeZone.polygon)) {
+      const isInsideActiveZone = !activeZone || isPointInPolygon(pt, activeZone.polygon);
+
+      if (!isInsideActiveZone) {
         // Outside selected zone: transparent pixel
         const idx = (r * cols + c) * 4;
         data[idx] = 0;
         data[idx + 1] = 0;
         data[idx + 2] = 0;
         data[idx + 3] = 0;
-        continue;
-      }
 
-      // Find enclosing zone config for ambient floor
-      let ambientFloor = 32.0;
-      let wallConfig: WallAttenuationConfiguration = defaultWallConfig;
-      for (const z of zones) {
-        if (isPointInPolygon(pt, z.polygon)) {
-          const cfg = zoneConfigs[z.id];
-          if (cfg) {
-            ambientFloor = cfg.ambientNoiseFloorDb;
-            wallConfig = cfg.wallAttenuationConfiguration;
-          }
-          break;
-        }
+        samples.push({
+          x: roundAcousticDb(worldX, 3),
+          y: roundAcousticDb(worldY, 3),
+          zoneId: enclosingZone?.id ?? null,
+          zoneCode: enclosingZone?.code ?? 'CIRCULATION',
+          levelDb: ambientFloor,
+          valueType: 'ESTIMATED',
+          dataOrigin,
+          sourceProvenance: 'Filtered by zone selection',
+          isValid: false,
+        });
+        continue;
       }
 
       const pointDb = estimateTotalSoundLevelAtPoint(
@@ -263,6 +329,20 @@ export function generateAcousticHeatmapRaster(
       data[pixelIdx + 1] = rgba.g;
       data[pixelIdx + 2] = rgba.b;
       data[pixelIdx + 3] = rgba.a;
+
+      samples.push({
+        x: roundAcousticDb(worldX, 3),
+        y: roundAcousticDb(worldY, 3),
+        zoneId: enclosingZone?.id ?? null,
+        zoneCode: enclosingZone?.code ?? 'CIRCULATION',
+        levelDb: roundAcousticDb(pointDb, 1),
+        valueType: dataOrigin === 'HARDWARE' ? 'MEASURED' : 'ESTIMATED',
+        dataOrigin,
+        sourceProvenance: dataOrigin === 'DEMO' 
+          ? 'Synthetic demonstration noise sources (Pod A & Central Stacks)' 
+          : 'Direct-path free-field decay & provisional wall transmission loss',
+        isValid: true,
+      });
     }
   }
 
@@ -270,13 +350,57 @@ export function generateAcousticHeatmapRaster(
   const dataUrl = canvas.toDataURL('image/png');
 
   return {
+    dimensions: { widthMeters, lengthMeters },
+    gridResolutionMeters: resolutionMeters,
+    cols,
+    rows,
     dataUrl,
+    canvas,
+    rasterData: data,
     widthPx: cols,
     heightPx: rows,
-    minObservedDb: Math.round(minDb * 10) / 10,
-    maxObservedDb: Math.round(maxDb * 10) / 10,
+    minObservedDb: roundAcousticDb(minDb > 100 ? 32.0 : minDb, 1),
+    maxObservedDb: roundAcousticDb(maxDb === 0 ? 70.0 : maxDb, 1),
     dataOrigin,
+    selectedZoneId,
+    opacity,
     sampleCount,
+    samples,
     isHardwareConfigured: true,
+    timestamp: new Date().toISOString(),
   };
+}
+
+/**
+ * Alias for canonical Shared Acoustic Field generation contract.
+ */
+export const generateSharedAcousticField = generateAcousticHeatmapRaster;
+
+/**
+ * Look up the exact spatial acoustic sample at a given 2D CAD coordinate from the shared field.
+ * Fast O(1) index lookup into the canonical samples matrix.
+ */
+export function getSampleFromSharedField(
+  field: SharedAcousticField | null,
+  worldX: number,
+  worldY: number
+): SpatialAcousticSample | null {
+  if (!field || !field.isHardwareConfigured || field.samples.length === 0) {
+    return null;
+  }
+  if (
+    worldX < 0 || worldX > field.dimensions.widthMeters ||
+    worldY < 0 || worldY > field.dimensions.lengthMeters
+  ) {
+    return null;
+  }
+
+  const dx = field.dimensions.widthMeters / field.cols;
+  const dy = field.dimensions.lengthMeters / field.rows;
+
+  const col = Math.min(field.cols - 1, Math.max(0, Math.floor(worldX / dx)));
+  const row = Math.min(field.rows - 1, Math.max(0, Math.floor((field.dimensions.lengthMeters - worldY) / dy)));
+
+  const idx = row * field.cols + col;
+  return field.samples[idx] || null;
 }

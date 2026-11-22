@@ -149,3 +149,46 @@ export interface AcousticAlert {
   resolvedAt?: string;
   notes?: string;
 }
+
+/**
+ * Discrete spatial sample in the shared acoustic field.
+ * Consumed identically by 2D CAD SVG layer and 3D Three.js digital twin.
+ */
+export interface SpatialAcousticSample {
+  x: number; // Floor X in meters [0..36.0]
+  y: number; // Floor Y in meters [0..24.0]
+  zoneId: string | null;
+  zoneCode: string;
+  levelDb: number;
+  valueType: 'MEASURED' | 'ESTIMATED';
+  dataOrigin: AcousticDataOrigin;
+  sourceProvenance: string;
+  isValid: boolean;
+}
+
+/**
+ * Canonical Shared Acoustic Field contract.
+ * Single source of truth consumed simultaneously by 2D CAD and 3D digital twin.
+ */
+export interface SharedAcousticField {
+  dimensions: {
+    widthMeters: number;  // 36.0
+    lengthMeters: number; // 24.0
+  };
+  gridResolutionMeters: number; // e.g. 0.25m
+  cols: number; // 144
+  rows: number; // 96
+  dataOrigin: AcousticDataOrigin;
+  selectedZoneId: string | 'ALL';
+  opacity: number;
+  isHardwareConfigured: boolean;
+  unconfiguredReason?: string;
+  minObservedDb: number;
+  maxObservedDb: number;
+  sampleCount: number;
+  samples: SpatialAcousticSample[];
+  rasterData: Uint8ClampedArray | null;
+  dataUrl: string; // Base64 PNG for 2D SVG <image>
+  canvas?: HTMLCanvasElement; // Offscreen canvas element for Three.js CanvasTexture
+  timestamp: string;
+}

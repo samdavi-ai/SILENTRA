@@ -19,12 +19,12 @@ import { cn } from '../../lib/utils';
 import { AcousticHeatmapLayer2D } from '../noise-monitoring/components/AcousticHeatmapLayer2D';
 import { AcousticHeatmapLegend } from '../noise-monitoring/components/AcousticHeatmapLegend';
 import { AcousticHeatmapControls } from '../noise-monitoring/components/AcousticHeatmapControls';
-import { generateAcousticHeatmapRaster } from '../noise-monitoring/engine/heatmapGenerator';
+import { generateAcousticHeatmapRaster, GeneratedHeatmapResult, getSampleFromSharedField } from '../noise-monitoring/engine/heatmapGenerator';
 import { INITIAL_ACOUSTIC_SOURCES } from '../noise-monitoring/data/demoAcousticSources';
 import { INITIAL_ZONE_ACOUSTIC_CONFIGS, DEFAULT_WALL_ATTENUATION_CONFIG } from '../noise-monitoring/data/acousticZoneConfig';
 import { estimateTotalSoundLevelAtPoint } from '../noise-monitoring/engine/propagationModel';
 import { findZoneForPoint } from '../noise-monitoring/engine/acousticSampling';
-import { AcousticDataOrigin } from '../../types/acoustic';
+import { AcousticDataOrigin, SharedAcousticField } from '../../types/acoustic';
 
 interface ArchitecturalCanvas2DProps {
   floorData: FloorPlanData;
@@ -32,6 +32,15 @@ interface ArchitecturalCanvas2DProps {
   onSeatSelect?: (seat: ArchitecturalSeat | null) => void;
   selectedSeatId?: string | null;
   isHeatmapActive?: boolean;
+  sharedField?: SharedAcousticField | null;
+  heatmapOrigin?: AcousticDataOrigin;
+  heatmapOpacity?: number;
+  selectedHeatmapZoneId?: string | 'ALL';
+  onToggleHeatmap?: (visible: boolean) => void;
+  onChangeHeatmapOrigin?: (origin: AcousticDataOrigin) => void;
+  onChangeHeatmapOpacity?: (opacity: number) => void;
+  onSelectHeatmapZone?: (zoneId: string | 'ALL') => void;
+  onResetHeatmap?: () => void;
 }
 
 export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
@@ -39,7 +48,16 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
   className,
   onSeatSelect,
   selectedSeatId: externalSelectedSeatId,
-  isHeatmapActive,
+  isHeatmapActive: externalIsHeatmapActive,
+  sharedField: externalSharedField,
+  heatmapOrigin: externalHeatmapOrigin,
+  heatmapOpacity: externalHeatmapOpacity,
+  selectedHeatmapZoneId: externalSelectedZoneId,
+  onToggleHeatmap,
+  onChangeHeatmapOrigin,
+  onChangeHeatmapOpacity,
+  onSelectHeatmapZone,
+  onResetHeatmap,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -79,23 +97,23 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
   const [showDimensions, setShowDimensions] = useState(true);
   const [showZoneFills, setShowZoneFills] = useState(true);
 
-  // Heatmap State (Phase 4.1)
+  // Heatmap State (Phase 4.1 & Phase 4.2 Shared Field)
   const [searchParams] = useSearchParams();
-  const [isHeatmapVisible, setIsHeatmapVisible] = useState(isHeatmapActive ?? false);
-  const [heatmapOrigin, setHeatmapOrigin] = useState<AcousticDataOrigin>('ESTIMATED');
-  const [heatmapOpacity, setHeatmapOpacity] = useState<number>(0.50);
-  const [selectedHeatmapZoneId, setSelectedHeatmapZoneId] = useState<string | 'ALL'>('ALL');
+  const [internalHeatmapVisible, setInternalHeatmapVisible] = useState(externalIsHeatmapActive ?? false);
+  const [internalHeatmapOrigin, setInternalHeatmapOrigin] = useState<AcousticDataOrigin>('ESTIMATED');
+  const [internalHeatmapOpacity, setInternalHeatmapOpacity] = useState<number>(0.50);
+  const [internalSelectedHeatmapZoneId, setInternalSelectedHeatmapZoneId] = useState<string | 'ALL'>('ALL');
 
   useEffect(() => {
-    if (isHeatmapActive !== undefined) {
-      setIsHeatmapVisible(isHeatmapActive);
+    if (externalIsHeatmapActive !== undefined) {
+      setInternalHeatmapVisible(externalIsHeatmapActive);
     }
-  }, [isHeatmapActive]);
+  }, [externalIsHeatmapActive]);
 
   useEffect(() => {
     const originParam = searchParams.get('hm_origin');
     if (originParam === 'ESTIMATED' || originParam === 'DEMO' || originParam === 'HARDWARE') {
-      setHeatmapOrigin(originParam);
+      setInternalHeatmapOrigin(originParam);
     }
     const zoneParam = searchParams.get('hm_zone');
     if (zoneParam) {
@@ -103,16 +121,16 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
         (z) => z.id.toLowerCase() === zoneParam.toLowerCase() || z.code.toLowerCase() === zoneParam.toLowerCase()
       );
       if (match) {
-        setSelectedHeatmapZoneId(match.id);
+        setInternalSelectedHeatmapZoneId(match.id);
       } else if (zoneParam === 'ALL') {
-        setSelectedHeatmapZoneId('ALL');
+        setInternalSelectedHeatmapZoneId('ALL');
       }
     }
     const opacityParam = searchParams.get('hm_opacity');
     if (opacityParam) {
       const val = parseFloat(opacityParam);
       if (!isNaN(val) && val >= 0.1 && val <= 1.0) {
-        setHeatmapOpacity(val);
+        setInternalHeatmapOpacity(val);
       }
     }
     const hoverSeatParam = searchParams.get('hover_seat');
@@ -137,19 +155,18 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
     }
   }, [searchParams, floorData.seats, floorData.zones, transformer, transform]);
 
-  // Precomputed memoized acoustic raster field
-  const heatmapResult = useMemo(() => {
+  const isHeatmapVisible = externalIsHeatmapActive !== undefined ? externalIsHeatmapActive : internalHeatmapVisible;
+  const heatmapOrigin = externalHeatmapOrigin !== undefined ? externalHeatmapOrigin : internalHeatmapOrigin;
+  const heatmapOpacity = externalHeatmapOpacity !== undefined ? externalHeatmapOpacity : internalHeatmapOpacity;
+  const selectedHeatmapZoneId = externalSelectedZoneId !== undefined ? externalSelectedZoneId : internalSelectedHeatmapZoneId;
+
+  // Precomputed memoized acoustic raster field (Consumes external Shared Field or computes fallback)
+  const fallbackHeatmapResult = useMemo<GeneratedHeatmapResult | null>(() => {
+    if (externalSharedField !== undefined) {
+      return (externalSharedField as GeneratedHeatmapResult) || null;
+    }
     if (!isHeatmapVisible) {
-      return {
-        dataUrl: '',
-        widthPx: 0,
-        heightPx: 0,
-        minObservedDb: 0,
-        maxObservedDb: 0,
-        dataOrigin: heatmapOrigin,
-        sampleCount: 0,
-        isHardwareConfigured: true,
-      };
+      return null;
     }
 
     return generateAcousticHeatmapRaster(
@@ -167,6 +184,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
       }
     );
   }, [
+    externalSharedField,
     isHeatmapVisible,
     heatmapOrigin,
     heatmapOpacity,
@@ -177,9 +195,11 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
     floorData.zones,
   ]);
 
-  // Real-time hover inspection: calculate localized decibel level under cursor
+  const heatmapResult = externalSharedField !== undefined ? (externalSharedField as GeneratedHeatmapResult) : fallbackHeatmapResult;
+
+  // Real-time hover inspection: calculate localized decibel level under cursor from canonical Shared Field
   const cursorAcousticInfo = useMemo(() => {
-    if (!isHeatmapVisible || !cursorWorldCoord) return null;
+    if (!isHeatmapVisible || !cursorWorldCoord || !heatmapResult) return null;
     if (
       cursorWorldCoord.x < 0 || 
       cursorWorldCoord.x > floorData.dimensions.widthMeters || 
@@ -195,35 +215,18 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
     }
 
     const zone = findZoneForPoint(cursorWorldCoord, floorData.zones);
-    const zoneConfig = zone ? INITIAL_ZONE_ACOUSTIC_CONFIGS[zone.id] : undefined;
-    const wallConfig = zoneConfig?.wallAttenuationConfiguration ?? DEFAULT_WALL_ATTENUATION_CONFIG;
-    const ambient = zoneConfig?.ambientNoiseFloorDb ?? 30.0;
+    const sample = getSampleFromSharedField(heatmapResult, cursorWorldCoord.x, cursorWorldCoord.y);
+    if (sample && sample.isValid) {
+      return {
+        levelDb: sample.levelDb,
+        zoneCode: sample.zoneCode,
+        zoneName: zone ? zone.name : 'Open Circulation Area',
+        dataOrigin: sample.dataOrigin,
+      };
+    }
 
-    const filteredSources = INITIAL_ACOUSTIC_SOURCES.filter((s) => {
-      // Exclude uncalibrated hardware from propagation
-      if (s.dataOrigin === 'HARDWARE' && (!s.isVerifiedSpl || s.calibrationStatus === 'UNCALIBRATED' || s.sourceStatus !== 'ACTIVE')) {
-        return false;
-      }
-      if (heatmapOrigin === 'HARDWARE') return s.dataOrigin === 'HARDWARE';
-      if (heatmapOrigin === 'DEMO') return s.dataOrigin === 'DEMO';
-      return true;
-    });
-
-    const levelDb = estimateTotalSoundLevelAtPoint(
-      cursorWorldCoord,
-      filteredSources,
-      floorData.walls,
-      wallConfig,
-      ambient
-    );
-
-    return {
-      levelDb,
-      zoneCode: zone ? zone.code : 'CIRCULATION',
-      zoneName: zone ? zone.name : 'Open Circulation Area',
-      dataOrigin: heatmapOrigin,
-    };
-  }, [cursorWorldCoord, isHeatmapVisible, heatmapOrigin, heatmapResult.isHardwareConfigured, floorData]);
+    return null;
+  }, [cursorWorldCoord, isHeatmapVisible, heatmapOrigin, heatmapResult, floorData.dimensions.widthMeters, floorData.dimensions.lengthMeters, floorData.zones]);
 
   // Synchronize dynamic seat states from store with architectural CAD geometry
   const currentSeats = useMemo<ArchitecturalSeat[]>(() => {
@@ -1379,18 +1382,34 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
         {/* 1b. Phase 4.1 Acoustic Heatmap Controls */}
         <AcousticHeatmapControls
           isVisible={isHeatmapVisible}
-          onToggleVisible={setIsHeatmapVisible}
+          onToggleVisible={(visible) => {
+            if (onToggleHeatmap) onToggleHeatmap(visible);
+            else setInternalHeatmapVisible(visible);
+          }}
           dataOrigin={heatmapOrigin}
-          onChangeDataOrigin={setHeatmapOrigin}
+          onChangeDataOrigin={(origin) => {
+            if (onChangeHeatmapOrigin) onChangeHeatmapOrigin(origin);
+            else setInternalHeatmapOrigin(origin);
+          }}
           opacity={heatmapOpacity}
-          onChangeOpacity={setHeatmapOpacity}
+          onChangeOpacity={(op) => {
+            if (onChangeHeatmapOpacity) onChangeHeatmapOpacity(op);
+            else setInternalHeatmapOpacity(op);
+          }}
           selectedZoneId={selectedHeatmapZoneId}
-          onChangeSelectedZoneId={setSelectedHeatmapZoneId}
+          onChangeSelectedZoneId={(zid) => {
+            if (onSelectHeatmapZone) onSelectHeatmapZone(zid);
+            else setInternalSelectedHeatmapZoneId(zid);
+          }}
           zones={floorData.zones}
           onReset={() => {
-            setHeatmapOrigin('ESTIMATED');
-            setHeatmapOpacity(0.50);
-            setSelectedHeatmapZoneId('ALL');
+            if (onResetHeatmap) {
+              onResetHeatmap();
+            } else {
+              setInternalHeatmapOrigin('ESTIMATED');
+              setInternalHeatmapOpacity(0.50);
+              setInternalSelectedHeatmapZoneId('ALL');
+            }
           }}
         />
       </div>
@@ -1447,7 +1466,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
       {/* ============================================================================== */}
       <div className="absolute bottom-3 left-3 z-10 pointer-events-auto flex flex-col gap-2">
         {/* Floating Compact Acoustic Heatmap Legend (Phase 4.1) */}
-        {isHeatmapVisible && (
+        {isHeatmapVisible && heatmapResult && (
           <AcousticHeatmapLegend
             minDb={heatmapResult.minObservedDb}
             maxDb={heatmapResult.maxObservedDb}
@@ -1569,7 +1588,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
             {isHeatmapVisible && (
               <div className="flex justify-between font-mono text-[10px] pt-0.5 border-t border-white/10 text-white/80">
                 <span className="text-white/50">Noise Level:</span>
-                {heatmapOrigin === 'HARDWARE' && !heatmapResult.isHardwareConfigured ? (
+                {heatmapOrigin === 'HARDWARE' && (!heatmapResult || !heatmapResult.isHardwareConfigured) ? (
                   <span className="text-amber-400 font-medium">
                     Standby (Uncalibrated HW)
                   </span>
@@ -1630,7 +1649,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
         })()}
 
         {/* 2.5. Phase 4.1 Acoustic Heatmap Layer (Smooth raster under zones & furniture) */}
-        {isHeatmapVisible && (
+        {isHeatmapVisible && heatmapResult && (
           <AcousticHeatmapLayer2D
             floorData={floorData}
             transformer={transformer}

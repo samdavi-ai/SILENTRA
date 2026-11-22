@@ -5,6 +5,10 @@ import { ArchitecturalCanvas2D } from './ArchitecturalCanvas2D';
 import { LibraryScene3D } from './3d/LibraryScene3D';
 import { SeatInspectorPanel } from './SeatInspectorPanel';
 import { FLOOR_1_CAD_DATA } from '../../data/floorLayoutL1';
+import { SharedAcousticField, AcousticDataOrigin } from '../../types/acoustic';
+import { INITIAL_ACOUSTIC_SOURCES } from '../noise-monitoring/data/demoAcousticSources';
+import { INITIAL_ZONE_ACOUSTIC_CONFIGS } from '../noise-monitoring/data/acousticZoneConfig';
+import { generateSharedAcousticField } from '../noise-monitoring/engine/heatmapGenerator';
 import { 
   Layers, 
   Box, 
@@ -30,6 +34,12 @@ export const LibraryViewPage: React.FC = () => {
   const currentFloor = floors.find((f) => f.id === selectedFloorId) || floors[0];
   const [searchParams] = useSearchParams();
 
+  // Shared Heatmap State (Phase 4.2 Single Source of Truth for 2D & 3D)
+  const [isHeatmapVisible, setIsHeatmapVisible] = React.useState<boolean>(false);
+  const [heatmapOrigin, setHeatmapOrigin] = React.useState<AcousticDataOrigin>('ESTIMATED');
+  const [heatmapOpacity, setHeatmapOpacity] = React.useState<number>(0.55);
+  const [selectedHeatmapZoneId, setSelectedHeatmapZoneId] = React.useState<string | 'ALL'>('ALL');
+
   useEffect(() => {
     const seatParam = searchParams.get('seat');
     if (seatParam) {
@@ -43,7 +53,54 @@ export const LibraryViewPage: React.FC = () => {
     if (viewParam === '3d' || viewParam === '2d' || viewParam === 'heatmap') {
       setViewMode(viewParam);
     }
+    const heatmapParam = searchParams.get('heatmap');
+    if (heatmapParam === 'true' || viewParam === 'heatmap') {
+      setIsHeatmapVisible(true);
+    } else if (heatmapParam === 'false') {
+      setIsHeatmapVisible(false);
+    }
+    const originParam = searchParams.get('hm_origin');
+    if (originParam === 'ESTIMATED' || originParam === 'DEMO' || originParam === 'HARDWARE') {
+      setHeatmapOrigin(originParam);
+    }
+    const zoneParam = searchParams.get('hm_zone');
+    if (zoneParam) {
+      const match = FLOOR_1_CAD_DATA.zones.find(
+        (z) => z.id.toLowerCase() === zoneParam.toLowerCase() || z.code.toLowerCase() === zoneParam.toLowerCase()
+      );
+      if (match) {
+        setSelectedHeatmapZoneId(match.id);
+      } else if (zoneParam === 'ALL') {
+        setSelectedHeatmapZoneId('ALL');
+      }
+    }
+    const opacityParam = searchParams.get('hm_opacity');
+    if (opacityParam) {
+      const val = parseFloat(opacityParam);
+      if (!isNaN(val) && val >= 0.1 && val <= 1.0) {
+        setHeatmapOpacity(val);
+      }
+    }
   }, [searchParams, selectSeat, setSelectedFloorId, setViewMode]);
+
+  // Canonical Shared Acoustic Field (Single source of truth consumed identically by 2D CAD & 3D Three.js)
+  const sharedAcousticField = React.useMemo<SharedAcousticField | null>(() => {
+    if (!isHeatmapVisible) return null;
+    return generateSharedAcousticField(
+      INITIAL_ACOUSTIC_SOURCES,
+      FLOOR_1_CAD_DATA.walls,
+      FLOOR_1_CAD_DATA.zones,
+      INITIAL_ZONE_ACOUSTIC_CONFIGS,
+      {
+        widthMeters: FLOOR_1_CAD_DATA.dimensions.widthMeters,
+        lengthMeters: FLOOR_1_CAD_DATA.dimensions.lengthMeters,
+        resolutionMeters: 0.25,
+        opacity: heatmapOpacity,
+        selectedZoneId: selectedHeatmapZoneId,
+        dataOrigin: heatmapOrigin,
+      }
+    );
+  }, [isHeatmapVisible, heatmapOrigin, heatmapOpacity, selectedHeatmapZoneId]);
 
   // Retrieve current active architectural seat for inspector
   const activeArchitecturalSeat = React.useMemo<ArchitecturalSeat | null>(() => {
@@ -120,14 +177,14 @@ export const LibraryViewPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Center Section: View Mode Switcher (2D Active, 3D and Heatmap Disabled until Phase 3/4) */}
+        {/* Center Section: View Mode Switcher */}
         <div className="flex items-center bg-white rounded p-0.5 border border-surface-border shadow-xs">
-          {/* 2D CAD — Active Default */}
+          {/* 2D CAD */}
           <button
             onClick={() => setViewMode('2d')}
             className={cn(
               "flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded transition-colors",
-              viewMode === '2d'
+              viewMode === '2d' || (viewMode === 'heatmap' && !isHeatmapVisible)
                 ? "bg-forest text-white shadow-xs"
                 : "text-surface-charcoal/70 hover:text-surface-charcoal"
             )}
@@ -136,7 +193,7 @@ export const LibraryViewPage: React.FC = () => {
             <span>2D CAD</span>
           </button>
 
-          {/* 3D View — Active Phase 3 Digital Twin */}
+          {/* 3D View — Active Phase 3 / 4.2 Digital Twin */}
           <button
             onClick={() => setViewMode('3d')}
             className={cn(
@@ -150,17 +207,17 @@ export const LibraryViewPage: React.FC = () => {
             <span>3D View</span>
           </button>
 
-          {/* Noise Heatmap — Interactive Phase 4.1 2D Layer */}
+          {/* Noise Heatmap — Shared 2D / 3D Acoustic Layer */}
           <button
-            onClick={() => setViewMode(viewMode === 'heatmap' ? '2d' : 'heatmap')}
+            onClick={() => setIsHeatmapVisible(!isHeatmapVisible)}
             className={cn(
               "flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded transition-colors",
-              viewMode === 'heatmap'
-                ? "bg-forest text-white shadow-xs"
+              isHeatmapVisible
+                ? "bg-forest text-white shadow-xs font-semibold"
                 : "text-surface-charcoal/70 hover:text-surface-charcoal"
             )}
           >
-            <Flame className={cn("w-3.5 h-3.5", viewMode === 'heatmap' ? "text-amber-300" : "text-amber-600")} />
+            <Flame className={cn("w-3.5 h-3.5", isHeatmapVisible ? "text-amber-300" : "text-amber-600")} />
             <span>Noise Heatmap</span>
           </button>
         </div>
@@ -201,6 +258,20 @@ export const LibraryViewPage: React.FC = () => {
                 floorData={FLOOR_1_CAD_DATA}
                 selectedSeatId={selectedSeatId}
                 onSeatSelect={(seat) => selectSeat(seat ? seat.id : null)}
+                isHeatmapActive={isHeatmapVisible}
+                sharedAcousticField={sharedAcousticField}
+                heatmapOrigin={heatmapOrigin}
+                heatmapOpacity={heatmapOpacity}
+                selectedHeatmapZoneId={selectedHeatmapZoneId}
+                onToggleHeatmap={() => setIsHeatmapVisible(!isHeatmapVisible)}
+                onChangeHeatmapOrigin={setHeatmapOrigin}
+                onChangeHeatmapOpacity={setHeatmapOpacity}
+                onSelectHeatmapZone={setSelectedHeatmapZoneId}
+                onResetHeatmap={() => {
+                  setHeatmapOrigin('ESTIMATED');
+                  setHeatmapOpacity(0.55);
+                  setSelectedHeatmapZoneId('ALL');
+                }}
                 className="flex-1"
               />
             ) : (
@@ -208,7 +279,20 @@ export const LibraryViewPage: React.FC = () => {
                 floorData={FLOOR_1_CAD_DATA}
                 selectedSeatId={selectedSeatId}
                 onSeatSelect={(seat) => selectSeat(seat ? seat.id : null)}
-                isHeatmapActive={viewMode === 'heatmap'}
+                isHeatmapActive={isHeatmapVisible}
+                sharedField={sharedAcousticField}
+                heatmapOrigin={heatmapOrigin}
+                heatmapOpacity={heatmapOpacity}
+                selectedHeatmapZoneId={selectedHeatmapZoneId}
+                onToggleHeatmap={(visible) => setIsHeatmapVisible(visible)}
+                onChangeHeatmapOrigin={setHeatmapOrigin}
+                onChangeHeatmapOpacity={setHeatmapOpacity}
+                onSelectHeatmapZone={setSelectedHeatmapZoneId}
+                onResetHeatmap={() => {
+                  setHeatmapOrigin('ESTIMATED');
+                  setHeatmapOpacity(0.55);
+                  setSelectedHeatmapZoneId('ALL');
+                }}
                 className="flex-1"
               />
             )
