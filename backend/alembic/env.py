@@ -7,6 +7,7 @@ from alembic import context
 
 from app.core.config import settings
 from app.db.base import Base
+import app.models  # Ensure all model entities are registered with Base.metadata
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -16,8 +17,11 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Set database connection URL dynamically from SILENTRA settings
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# Set database connection URL dynamically from SILENTRA settings if using default ini placeholder
+default_ini_url = "postgresql+asyncpg://silentra_user:silentra_password@localhost:5432/silentra_db"
+current_url = config.get_main_option("sqlalchemy.url")
+if not current_url or current_url == default_ini_url:
+    config.set_main_option("sqlalchemy.url", settings.effective_db_url)
 
 target_metadata = Base.metadata
 

@@ -1,1 +1,26 @@
-# Backend Models Package
+"""
+SILENTRA — Models Module Registration & Public Exports
+"""
+from app.models.user import User, Student
+from app.models.facility import Floor, Zone
+from app.models.seat import Seat, SeatAllocation
+from app.models.device import Device, SensorAssignment
+from app.models.event import OccupancyEvent, EntryExitEvent
+from app.models.acoustic import NoiseReading
+from app.models.alert import Alert, AlertTransition
+
+__all__ = [
+    "User",
+    "Student",
+    "Floor",
+    "Zone",
+    "Seat",
+    "SeatAllocation",
+    "Device",
+    "SensorAssignment",
+    "OccupancyEvent",
+    "EntryExitEvent",
+    "NoiseReading",
+    "Alert",
+    "AlertTransition",
+]
