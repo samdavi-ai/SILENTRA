@@ -10,6 +10,10 @@ deploy/mosquitto/config/passwd*
 !deploy/mosquitto/config/passwd.example
 *.passwd
 passwd
+deploy/mosquitto/config/mosquitto.acl
+deploy/mosquitto/config/acl*
+!deploy/mosquitto/config/acl.example
+*.acl
 
 # Certificates, Keys & Credentials
 *.pem

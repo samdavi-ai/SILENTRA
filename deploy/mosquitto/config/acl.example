@@ -1,0 +1,45 @@
+# ==============================================================================
+# SILENTRA — Eclipse Mosquitto ACL Configuration Template (MQTT v3.1.1 / v5.0)
+# ==============================================================================
+#
+# DO NOT COMMIT THE ACTUAL 'mosquitto.acl' FILE TO VERSION CONTROL!
+#
+# File Location: /mosquitto/config/mosquitto.acl (Permissions: 0600)
+#
+# Security Model:
+# 1. Closed by default: An unlisted user has zero read or write permissions.
+# 2. Least Privilege: A device principal can write ONLY to its own assigned topics.
+# 3. Anti-Spoofing: Device A CANNOT publish as Device B or write to Device B's seats.
+# 4. Ingestion Isolation: Only 'silentra_backend_srv' can subscribe to the facility wildcard.
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Central Backend Ingestion & Subscriber Daemon Principal
+# ------------------------------------------------------------------------------
+user silentra_backend_srv
+topic read silentra/+/+/#
+topic write silentra/+/+/device/+/cmd/#
+topic readwrite silentra/+/+/device/+/ack/#
+
+# ------------------------------------------------------------------------------
+# 2. Provisioned Hardware Controller: ESP32-DEV-PROTOTYPE-01 (Example)
+# (Permitted only to its own device topics and specifically assigned hardware sensors)
+# ------------------------------------------------------------------------------
+user dev_esp32_dev_prototype_01
+topic write silentra/+/+/device/ESP32-DEV-PROTOTYPE-01/availability
+topic write silentra/+/+/device/ESP32-DEV-PROTOTYPE-01/heartbeat
+topic write silentra/+/+/device/ESP32-DEV-PROTOTYPE-01/diagnostics
+
+# Hardware-mapped Seat Sensors (GPIO 14 -> S001, GPIO 27 -> S002)
+topic write silentra/+/+/seat/FL01-ZNA-S001/occupancy
+topic write silentra/+/+/seat/FL01-ZNA-S002/occupancy
+
+# Hardware-mapped Optical Gate Portal (GPIO 32/33 -> GATE-MAIN)
+topic write silentra/+/+/gate/FL01-GATE-MAIN/passage
+
+# Hardware-mapped Acoustic Microphone Node (I2S PORT 0 -> Zone A)
+topic write silentra/+/+/zone/ZN-01A/noise
+
+# Dedicated Device Command & Acknowledgment Channels
+topic read silentra/+/+/device/ESP32-DEV-PROTOTYPE-01/cmd/#
+topic write silentra/+/+/device/ESP32-DEV-PROTOTYPE-01/ack/#

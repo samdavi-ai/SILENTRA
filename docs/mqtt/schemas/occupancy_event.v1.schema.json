@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://silentra.org/schemas/mqtt/v1/occupancy_event.json",
   "title": "SeatOccupancyEvent",
-  "description": "Hardware-debounced seat occupancy state change event from physical microswitch or pressure sensors.",
+  "description": "Hardware-debounced seat occupancy state change event from physical microswitch or pressure sensors. Non-retained transient transition event (retain: false).",
   "type": "object",
   "required": [
     "schema_version",

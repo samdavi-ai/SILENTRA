@@ -107,7 +107,7 @@ silentra/{env}/{building_id}/{domain}/{entity_id}/{channel_or_action}
 |---|---|---|---|---|---|---|---|
 | `silentra/{env}/{bld}/device/{device_id}/availability` | ESP32 / Broker LWT | Backend Subscriber | 1 | **True** | `device_availability.v1.json` | On connect (`ONLINE`) / On drop (`OFFLINE`) | Payload `device_id` must match topic and client auth. |
 | `silentra/{env}/{bld}/device/{device_id}/heartbeat` | ESP32 | Backend Subscriber | 1 | False | `device_heartbeat.v1.json` | Periodic (every 60s) | `sequence_number >= 1`, valid heap/uptime. |
-| `silentra/{env}/{bld}/seat/{seat_code}/occupancy` | ESP32 | Backend Subscriber | 1 | **True** | `occupancy_event.v1.json` | Event-driven (debounce $\ge 1500\text{ms}$) | Publishing device must own assigned pin for `seat_code`. |
+| `silentra/{env}/{bld}/seat/{seat_code}/occupancy` | ESP32 | Backend Subscriber | 1 | **False** | `occupancy_event.v1.json` | Event-driven (debounce $\ge 1500\text{ms}$) | Publishing device must own assigned pin for `seat_code`. Transient transition event (NEVER retained). |
 | `silentra/{env}/{bld}/gate/{gate_id}/passage` | ESP32 | Backend Subscriber | 1 | False | `entry_exit_event.v1.json` | Event-driven (pedestrian transit) | Publishing device must own assigned IR beams. |
 | `silentra/{env}/{bld}/zone/{zone_id}/noise` | ESP32 | Backend Subscriber | **0** | False | `acoustic_sample.v1.json` | Periodic (every 2.0s window) | `is_verified_spl` must be `false` from device. |
 | `silentra/{env}/{bld}/device/{device_id}/diagnostics` | ESP32 | Backend Subscriber | 1 | False | `device_diagnostics.v1.json` | Asynchronous (errors, reboots) | Standardized error code pattern `ERR_[A-Z0-9_]+`. |
@@ -300,17 +300,20 @@ stateDiagram-v2
 ### 5.2. Authentication & Authorization Principles
 - **No Static ID Trust**: Static device identifiers (`ESP32-DEV-PROTOTYPE-01`) are public routing identifiers, not authentication secrets.
 - **Mutual TLS (mTLS) in Production**: In production, every ESP32 must authenticate via a unique X.509 client certificate signed by the SILENTRA internal CA.
-- **Per-Device Broker Topic ACLs**:
-  Mosquitto enforces strict client authorization patterns:
+- **Per-Device Broker Topic ACLs (Corrected in Phase 5.3.1)**:
+  Generic substitution patterns (such as `pattern write silentra/%u/#`) are insufficient because `%u` is the authenticated username, not the device ID, and canonical entity topics (`seat/{seat_code}`, `gate/{gate_id}`) do not embed `device_id`.
+  Mosquitto enforces explicit least-privilege per-device ACL rules generated from database sensor mappings (see `deploy/mosquitto/config/acl.example`):
   ```
-  # Devices may publish only to their own namespace
-  pattern write silentra/%u/device/%u/#
-  pattern write silentra/%u/seat/#
-  pattern write silentra/%u/gate/#
-  pattern write silentra/%u/zone/#
-
-  # Devices may subscribe only to their own command channel
-  pattern read silentra/%u/device/%u/cmd/#
+  user dev_esp32_dev_prototype_01
+  topic write silentra/+/+/device/ESP32-DEV-PROTOTYPE-01/availability
+  topic write silentra/+/+/device/ESP32-DEV-PROTOTYPE-01/heartbeat
+  topic write silentra/+/+/device/ESP32-DEV-PROTOTYPE-01/diagnostics
+  topic write silentra/+/+/seat/FL01-ZNA-S001/occupancy
+  topic write silentra/+/+/seat/FL01-ZNA-S002/occupancy
+  topic write silentra/+/+/gate/FL01-GATE-MAIN/passage
+  topic write silentra/+/+/zone/ZN-01A/noise
+  topic read silentra/+/+/device/ESP32-DEV-PROTOTYPE-01/cmd/#
+  topic write silentra/+/+/device/ESP32-DEV-PROTOTYPE-01/ack/#
   ```
 - **Anti-Spoofing Rule**: The backend subscriber verifies that the `device_id` inside the JSON payload strictly matches the authenticated MQTT client identifier `%u`. If mismatched, the message is dropped and a high-severity security alert is logged.
 
@@ -321,7 +324,7 @@ stateDiagram-v2
 | Telemetry Class | Selected QoS | Retain Policy | Delivery Rationale |
 |---|---|---|---|
 | **Device Availability (LWT)** | **QoS 1** | **Retained (`true`)** | Guarantees backend and dashboard immediately know if a device is online/offline upon connection. |
-| **Seat Occupancy** | **QoS 1** | **Retained (`true`)** | Seat state changes are infrequent and critical. Retained message enables instantaneous seat restoration on subscriber startup. |
+| **Seat Occupancy (Transition Event)** | **QoS 1** | **Not Retained (`false`)** | Historical occupancy transitions must NEVER be replayed as current state on reconnect. Retained state (if needed) is separated onto a dedicated state topic. |
 | **Gate Passage** | **QoS 1** | **Not Retained (`false`)** | Transient passage events must not be re-processed on reconnection. QoS 1 ensures zero lost headcount entries. |
 | **Acoustic Streaming** | **QoS 0** | **Not Retained (`false`)** | Continuous 2.0s streaming. If a sample is lost in transit, the next window arrives in 2 seconds. QoS 0 prevents broker buffer exhaustion. |
 | **Acoustic Threshold Breach** | **QoS 1** | **Not Retained (`false`)** | Noise exceedances that trigger warning/critical state machines require guaranteed delivery. |
