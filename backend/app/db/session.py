@@ -83,7 +83,7 @@ async def check_database_connection(
         if "@" in err_msg and ":" in err_msg:
             # Mask potential user:pass in connection strings
             import re
-            err_msg = re.sub(r":([^@]+)@", ":***@", err_msg)
+            err_msg = re.sub(r":([^:@/]+)@", ":***@", err_msg)
         logger.warning("Database connectivity probe failed: %s", err_msg)
         return False, {
             "connected": False,

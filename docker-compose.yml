@@ -1,8 +1,26 @@
 version: '3.8'
 
+# ==============================================================================
+# SILENTRA Docker Compose Orchestration
+#
+# Approved Development Workflow:
+#   PostgreSQL & Mosquitto run in Docker Compose:
+#     docker compose up -d
+#   (or explicitly: docker compose up -d db mqtt)
+#
+#   FastAPI backend runs in local Python venv:
+#     cd backend && uvicorn app.main:app --reload
+#
+#   Frontend runs in local Vite dev server:
+#     cd frontend && npm run dev
+#
+# Full Containerized Stack (CI/CD & Staging):
+#   docker compose --profile full up -d
+# ==============================================================================
+
 services:
   # ==============================================================================
-  # Database: PostgreSQL 16
+  # Database: PostgreSQL 16 (Core Infrastructure)
   # ==============================================================================
   db:
     image: postgres:16-alpine
@@ -25,7 +43,7 @@ services:
       - silentra_network
 
   # ==============================================================================
-  # Message Broker: Eclipse Mosquitto (MQTT 3.1.1 / 5.0 + WebSockets)
+  # Message Broker: Eclipse Mosquitto 2.0 (Core Infrastructure)
   # ==============================================================================
   mqtt:
     image: eclipse-mosquitto:2.0
@@ -38,13 +56,20 @@ services:
       - ./deploy/mosquitto/config:/mosquitto/config
       - mosquitto_data:/mosquitto/data
       - mosquitto_log:/mosquitto/log
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 1883 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
     networks:
       - silentra_network
 
   # ==============================================================================
-  # Backend API & Ingestion Engine: FastAPI + AsyncPG + asyncio MQTT
+  # Backend API: FastAPI (Optional Container Profile: full)
+  # Default development workflow runs backend locally via Python virtual environment.
   # ==============================================================================
   backend:
+    profiles: ["full"]
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -54,7 +79,7 @@ services:
       db:
         condition: service_healthy
       mqtt:
-        condition: service_started
+        condition: service_healthy
     environment:
       - ENVIRONMENT=production
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-silentra_user}:${POSTGRES_PASSWORD:-silentra_password}@db:5432/${POSTGRES_DB:-silentra_db}
@@ -70,9 +95,11 @@ services:
       - silentra_network
 
   # ==============================================================================
-  # Frontend Application: React + Vite + Tailwind CSS + Three.js
+  # Frontend Application: React + Vite (Optional Container Profile: full)
+  # Default development workflow runs frontend locally via npm run dev.
   # ==============================================================================
   frontend:
+    profiles: ["full"]
     build:
       context: ./frontend
       dockerfile: Dockerfile

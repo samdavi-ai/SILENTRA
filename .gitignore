@@ -4,6 +4,21 @@
 .env.*.local
 *.env
 
+# Mosquitto Secrets & Authentication Files
+deploy/mosquitto/config/passwd
+deploy/mosquitto/config/passwd*
+!deploy/mosquitto/config/passwd.example
+*.passwd
+passwd
+
+# Certificates, Keys & Credentials
+*.pem
+*.key
+*.crt
+*.cer
+*.pfx
+*.p12
+
 # Python
 __pycache__/
 *.py[cod]

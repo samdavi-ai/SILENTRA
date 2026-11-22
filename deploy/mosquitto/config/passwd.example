@@ -1,0 +1,13 @@
+# SILENTRA Mosquitto Password File Template
+#
+# DO NOT COMMIT THE ACTUAL 'passwd' FILE TO VERSION CONTROL!
+#
+# Generate the password file using the mosquitto_passwd utility inside Docker or local CLI:
+#   docker run --rm -v ${PWD}/deploy/mosquitto/config:/mosquitto/config eclipse-mosquitto:2.0 mosquitto_passwd -b -c /mosquitto/config/passwd silentra_mqtt <YOUR_SECURE_PASSWORD>
+#
+# To add an ESP32 hardware client:
+#   docker run --rm -v ${PWD}/deploy/mosquitto/config:/mosquitto/config eclipse-mosquitto:2.0 mosquitto_passwd -b /mosquitto/config/passwd esp32_client <DEVICE_PASSWORD>
+#
+# File format: <username>:<hashed_password>
+# Example:
+# silentra_mqtt:$7$101$...hashed_password...

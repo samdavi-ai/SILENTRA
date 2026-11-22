@@ -255,3 +255,24 @@ async def test_global_exception_handler(client: AsyncClient):
         assert data["status"] == "error"
         assert "Internal server error occurred." in data["message"]
         assert data["path"] == "/api/v1/health/ready"
+
+
+def test_settings_secret_masking():
+    """Verify that sensitive secrets are masked in repr(Settings) and safe_database_url."""
+    s = Settings(
+        SECRET_KEY="ultra_secret_key_1234567890_min32chars",
+        POSTGRES_PASSWORD="super_secret_pg_password",
+        MQTT_PASSWORD="super_secret_mqtt_password",
+        DATABASE_URL="postgresql+asyncpg://admin:super_secret_pg_password@dbserver:5432/production_db",
+        USE_SQLITE_FALLBACK=False,
+    )
+    settings_repr = repr(s)
+    # Ensure raw secrets do not appear in string representation
+    assert "ultra_secret_key_1234567890" not in settings_repr
+    assert "super_secret_pg_password" not in settings_repr
+    assert "super_secret_mqtt_password" not in settings_repr
+
+    # Verify safe_database_url masks password
+    safe_url = s.safe_database_url
+    assert "super_secret_pg_password" not in safe_url
+    assert "admin:***@dbserver:5432" in safe_url
