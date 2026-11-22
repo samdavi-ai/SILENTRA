@@ -146,7 +146,12 @@ export function estimateSoundLevelFromSource(
   ambientFloorDb: number = 30.0,
   maxDistanceMeters: number = 60.0
 ): number {
-  if (source.sourceStatus === 'OFFLINE' || source.sourceStatus === 'FAULT') {
+  if (source.sourceStatus !== 'ACTIVE') {
+    return ambientFloorDb;
+  }
+
+  // An uncalibrated physical sensor or unverified SPL reading CANNOT be treated as a valid SPL emitter
+  if (source.dataOrigin === 'HARDWARE' && (!source.isVerifiedSpl || source.calibrationStatus === 'UNCALIBRATED')) {
     return ambientFloorDb;
   }
 
@@ -174,6 +179,10 @@ export function estimateSoundLevelFromSource(
 /**
  * Estimate total combined Sound Pressure Level (dB) at a target point from all active sources.
  * Sources are combined using energetic logarithmic summation.
+ * 
+ * Strict Provenance & Calibration Guard:
+ * - Only ACTIVE sources emit acoustic energy.
+ * - Hardware sources that are UNCALIBRATED or lack verified SPL are strictly excluded.
  */
 export function estimateTotalSoundLevelAtPoint(
   target: Point2D,
@@ -182,7 +191,14 @@ export function estimateTotalSoundLevelAtPoint(
   wallConfig: WallAttenuationConfiguration,
   ambientFloorDb: number = 30.0
 ): number {
-  const activeSources = sources.filter((s) => s.sourceStatus === 'ACTIVE' || s.sourceStatus === 'STANDBY');
+  const activeSources = sources.filter((s) => {
+    if (s.sourceStatus !== 'ACTIVE') return false;
+    if (s.dataOrigin === 'HARDWARE' && (!s.isVerifiedSpl || s.calibrationStatus === 'UNCALIBRATED')) {
+      return false;
+    }
+    return true;
+  });
+
   if (activeSources.length === 0) {
     return roundAcousticDb(ambientFloorDb, 2);
   }

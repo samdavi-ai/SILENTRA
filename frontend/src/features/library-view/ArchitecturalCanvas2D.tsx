@@ -127,6 +127,14 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
         setCursorWorldCoord({ x: found.coordX, y: found.coordY });
       }
     }
+    const hoverCoordsParam = searchParams.get('hover_coords');
+    if (hoverCoordsParam) {
+      const parts = hoverCoordsParam.split(',').map((v) => parseFloat(v.trim()));
+      if (parts.length === 2 && !isNaN(parts[0]!) && !isNaN(parts[1]!)) {
+        setCursorWorldCoord({ x: parts[0]!, y: parts[1]! });
+        setHoveredSeat(null);
+      }
+    }
   }, [searchParams, floorData.seats, floorData.zones, transformer, transform]);
 
   // Precomputed memoized acoustic raster field
@@ -181,12 +189,21 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
       return null;
     }
 
+    // Hardware Standby Guard: If hardware origin is selected and uncalibrated, no dB field exists
+    if (heatmapOrigin === 'HARDWARE' && !heatmapResult.isHardwareConfigured) {
+      return null;
+    }
+
     const zone = findZoneForPoint(cursorWorldCoord, floorData.zones);
     const zoneConfig = zone ? INITIAL_ZONE_ACOUSTIC_CONFIGS[zone.id] : undefined;
     const wallConfig = zoneConfig?.wallAttenuationConfiguration ?? DEFAULT_WALL_ATTENUATION_CONFIG;
     const ambient = zoneConfig?.ambientNoiseFloorDb ?? 30.0;
 
     const filteredSources = INITIAL_ACOUSTIC_SOURCES.filter((s) => {
+      // Exclude uncalibrated hardware from propagation
+      if (s.dataOrigin === 'HARDWARE' && (!s.isVerifiedSpl || s.calibrationStatus === 'UNCALIBRATED' || s.sourceStatus !== 'ACTIVE')) {
+        return false;
+      }
       if (heatmapOrigin === 'HARDWARE') return s.dataOrigin === 'HARDWARE';
       if (heatmapOrigin === 'DEMO') return s.dataOrigin === 'DEMO';
       return true;
@@ -206,7 +223,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
       zoneName: zone ? zone.name : 'Open Circulation Area',
       dataOrigin: heatmapOrigin,
     };
-  }, [cursorWorldCoord, isHeatmapVisible, heatmapOrigin, floorData]);
+  }, [cursorWorldCoord, isHeatmapVisible, heatmapOrigin, heatmapResult.isHardwareConfigured, floorData]);
 
   // Synchronize dynamic seat states from store with architectural CAD geometry
   const currentSeats = useMemo<ArchitecturalSeat[]>(() => {
@@ -318,7 +335,17 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
 
     // Track world coordinates under cursor
     const worldPt = transformer.screenToWorld(sx, sy, transform);
+    const isOutOfBounds = 
+      worldPt.x < 0 || 
+      worldPt.x > floorData.dimensions.widthMeters || 
+      worldPt.y < 0 || 
+      worldPt.y > floorData.dimensions.lengthMeters;
+
     setCursorWorldCoord(worldPt);
+
+    if (isOutOfBounds && hoveredSeat) {
+      setHoveredSeat(null);
+    }
 
     if (isDragging) {
       const deltaX = Math.abs(e.clientX - dragStart.x - transform.panX);
@@ -1434,10 +1461,19 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
           <MapPin className="w-3.5 h-3.5 text-forest" />
           <span className="text-surface-charcoal font-medium">
             {cursorWorldCoord ? (
-              <>
-                X: <span className="text-forest font-semibold">{cursorWorldCoord.x.toFixed(2)}m</span>, 
-                Y: <span className="text-forest font-semibold ml-1.5">{cursorWorldCoord.y.toFixed(2)}m</span>
-              </>
+              (cursorWorldCoord.x < 0 || 
+               cursorWorldCoord.x > floorData.dimensions.widthMeters || 
+               cursorWorldCoord.y < 0 || 
+               cursorWorldCoord.y > floorData.dimensions.lengthMeters) ? (
+                <span className="text-amber-700/80 font-sans font-medium">
+                  ({cursorWorldCoord.x.toFixed(1)}m, {cursorWorldCoord.y.toFixed(1)}m) — Outside Floor Boundary
+                </span>
+              ) : (
+                <>
+                  X: <span className="text-forest font-semibold">{cursorWorldCoord.x.toFixed(2)}m</span>, 
+                  Y: <span className="text-forest font-semibold ml-1.5">{cursorWorldCoord.y.toFixed(2)}m</span>
+                </>
+              )
             ) : (
               <span className="text-surface-charcoal/50">Hover inside floor plan</span>
             )}
@@ -1452,7 +1488,7 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
                 {cursorAcousticInfo.levelDb.toFixed(1)} dB
               </span>
               <span className="text-[10px] text-surface-charcoal/60 font-sans">
-                ({cursorAcousticInfo.zoneCode})
+                ({cursorAcousticInfo.zoneCode} · {cursorAcousticInfo.dataOrigin})
               </span>
             </>
           )}
@@ -1533,19 +1569,29 @@ export const ArchitecturalCanvas2D: React.FC<ArchitecturalCanvas2DProps> = ({
             {isHeatmapVisible && (
               <div className="flex justify-between font-mono text-[10px] pt-0.5 border-t border-white/10 text-white/80">
                 <span className="text-white/50">Noise Level:</span>
-                <span className="font-bold text-amber-300">
-                  {estimateTotalSoundLevelAtPoint(
-                    { x: hoveredSeat.coordX, y: hoveredSeat.coordY },
-                    INITIAL_ACOUSTIC_SOURCES.filter((s) => {
-                      if (heatmapOrigin === 'HARDWARE') return s.dataOrigin === 'HARDWARE';
-                      if (heatmapOrigin === 'DEMO') return s.dataOrigin === 'DEMO';
-                      return true;
-                    }),
-                    floorData.walls,
-                    DEFAULT_WALL_ATTENUATION_CONFIG,
-                    32.0
-                  ).toFixed(1)} dB ({heatmapOrigin})
-                </span>
+                {heatmapOrigin === 'HARDWARE' && !heatmapResult.isHardwareConfigured ? (
+                  <span className="text-amber-400 font-medium">
+                    Standby (Uncalibrated HW)
+                  </span>
+                ) : (
+                  <span className="font-bold text-amber-300">
+                    {estimateTotalSoundLevelAtPoint(
+                      { x: hoveredSeat.coordX, y: hoveredSeat.coordY },
+                      INITIAL_ACOUSTIC_SOURCES.filter((s) => {
+                        // Uncalibrated hardware must NEVER emit dB SPL
+                        if (s.dataOrigin === 'HARDWARE' && (!s.isVerifiedSpl || s.calibrationStatus === 'UNCALIBRATED' || s.sourceStatus !== 'ACTIVE')) {
+                          return false;
+                        }
+                        if (heatmapOrigin === 'HARDWARE') return s.dataOrigin === 'HARDWARE';
+                        if (heatmapOrigin === 'DEMO') return s.dataOrigin === 'DEMO';
+                        return true;
+                      }),
+                      floorData.walls,
+                      DEFAULT_WALL_ATTENUATION_CONFIG,
+                      32.0
+                    ).toFixed(1)} dB · {heatmapOrigin === 'DEMO' ? 'DEMO (SYNTH)' : 'ESTIMATED'}
+                  </span>
+                )}
               </div>
             )}
           </div>

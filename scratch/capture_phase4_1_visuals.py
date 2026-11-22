@@ -5,7 +5,7 @@ import os
 import time
 import subprocess
 
-PORT = 4177
+PORT = 4178
 DIST_DIR = r"c:\Users\Beenit\OneDrive\Desktop\LIBRARY_SEATING\frontend\dist"
 OUTPUT_DIR = r"C:\Users\Beenit\.gemini\antigravity\brain\aa9655ae-0502-4090-94a4-1c0b81176e28"
 DOCS_DIR = r"c:\Users\Beenit\OneDrive\Desktop\LIBRARY_SEATING\docs\images"
@@ -30,7 +30,7 @@ def start_server():
     with socketserver.TCPServer(("", PORT), SPAHandler) as httpd:
         httpd.serve_forever()
 
-def snap(url_path, output_filename, virtual_time=3000):
+def snap(url_path, output_filename, virtual_time=3500):
     out_brain = os.path.join(OUTPUT_DIR, output_filename)
     out_docs = os.path.join(DOCS_DIR, output_filename)
     cmd = [
@@ -60,24 +60,24 @@ def main():
     t.start()
     time.sleep(1)
 
-    print("--- Capturing Phase 4.1 Required 2D Acoustic Heatmap Verification Visuals ---")
+    print("--- Capturing Phase 4.1.1 Audit Verification Visuals ---")
     
-    # 1. Default ESTIMATED heatmap with legend and controls
-    snap("/library-view?view=heatmap", "phase4_1_heatmap_estimated_default.png", virtual_time=4000)
+    # 1. ESTIMATED origin: Uncalibrated physical mic isolated (RAW UNCAL badge, no fake waves, Quiet Zone at ambient)
+    snap("/library-view?view=heatmap&hm_origin=ESTIMATED", "phase4_1_1_estimated_calibrated_isolation.png", virtual_time=4000)
 
-    # 2. DEMO sources active (discussion nodes in Pods)
-    snap("/library-view?view=heatmap&hm_origin=DEMO", "phase4_1_heatmap_demo_sources.png", virtual_time=4000)
+    # 2. DEMO origin: Synthetic sources active with explicit DEMO callouts
+    snap("/library-view?view=heatmap&hm_origin=DEMO", "phase4_1_1_demo_synthetic_sources.png", virtual_time=4000)
 
-    # 3. HARDWARE origin selected showing unconfigured standby banner
-    snap("/library-view?view=heatmap&hm_origin=HARDWARE", "phase4_1_heatmap_hardware_standby.png", virtual_time=4000)
+    # 3. HARDWARE origin: Standby banner and uncalibrated sensor disclosure
+    snap("/library-view?view=heatmap&hm_origin=HARDWARE", "phase4_1_1_hardware_standby.png", virtual_time=4000)
 
-    # 4. Seat hover inspection showing localized decibels in tooltip and HUD
-    snap("/library-view?view=heatmap&hover_seat=FL01-ZNA-S001", "phase4_1_heatmap_seat_hover_inspection.png", virtual_time=4000)
+    # 4. Seat Hover Provenance: FL01-ZNA-S001 showing ~35.1 dB · ESTIMATED with provenance in tooltip and HUD
+    snap("/library-view?view=heatmap&hover_seat=FL01-ZNA-S001", "phase4_1_1_seat_hover_provenance.png", virtual_time=4000)
 
-    # 5. Zone filter active for Quiet Study Area (ZN-01A)
-    snap("/library-view?view=heatmap&hm_zone=ZN-01A", "phase4_1_heatmap_zone_filter.png", virtual_time=4000)
+    # 5. Outside-Floor Hover: Pointer at (-3.0, 15.0) showing Outside Floor Boundary state and cleared sample
+    snap("/library-view?view=heatmap&hover_coords=-3.0,15.0", "phase4_1_1_outside_floor_hover.png", virtual_time=4000)
 
-    print("All captures completed successfully.")
+    print("All Phase 4.1.1 captures completed successfully.")
 
 if __name__ == '__main__':
     main()

@@ -112,31 +112,48 @@ export const AcousticHeatmapLayer2D: React.FC<AcousticHeatmapLayer2DProps> = ({
       {showSources && filteredSources.map((src) => {
         const p = transformer.worldToScreen(src.x, src.y, transform);
         const isHw = src.dataOrigin === 'HARDWARE';
-        const color = isHw ? '#245B45' : '#D9A441';
+        const isUncalibratedHw = isHw && (src.calibrationStatus === 'UNCALIBRATED' || !src.isVerifiedSpl);
+        const color = isUncalibratedHw ? '#64748B' : (isHw ? '#245B45' : '#D9A441');
 
         return (
           <g key={src.sourceId} transform={`translate(${p.x}, ${p.y})`}>
-            {/* Outer Acoustic Radiating Wave Rings */}
-            <circle
-              cx={0}
-              cy={0}
-              r={Math.max(12, 1.2 * transform.scale)}
-              fill="none"
-              stroke={color}
-              strokeWidth={1}
-              strokeDasharray="3 3"
-              opacity={0.35}
-            />
-            <circle
-              cx={0}
-              cy={0}
-              r={Math.max(22, 2.4 * transform.scale)}
-              fill="none"
-              stroke={color}
-              strokeWidth={0.75}
-              strokeDasharray="4 4"
-              opacity={0.20}
-            />
+            {/* Outer Radiating Rings: Only for active calibrated/synthetic emitters */}
+            {!isUncalibratedHw && src.sourceStatus === 'ACTIVE' ? (
+              <>
+                <circle
+                  cx={0}
+                  cy={0}
+                  r={Math.max(12, 1.2 * transform.scale)}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth={1}
+                  strokeDasharray="3 3"
+                  opacity={0.35}
+                />
+                <circle
+                  cx={0}
+                  cy={0}
+                  r={Math.max(22, 2.4 * transform.scale)}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth={0.75}
+                  strokeDasharray="4 4"
+                  opacity={0.20}
+                />
+              </>
+            ) : (
+              /* Standby / Uncalibrated indicator circle (static dashed perimeter) */
+              <circle
+                cx={0}
+                cy={0}
+                r={Math.max(10, 0.9 * transform.scale)}
+                fill="none"
+                stroke="#64748B"
+                strokeWidth={1}
+                strokeDasharray="2 2"
+                opacity={0.35}
+              />
+            )}
 
             {/* Central Node Badge */}
             <circle cx={0} cy={0} r={7} fill="#FFFFFF" stroke={color} strokeWidth={2} />
@@ -147,7 +164,7 @@ export const AcousticHeatmapLayer2D: React.FC<AcousticHeatmapLayer2DProps> = ({
               <rect
                 x={0}
                 y={0}
-                width={70}
+                width={isUncalibratedHw ? 104 : 72}
                 height={16}
                 rx={3}
                 fill="#252B28"
@@ -164,14 +181,14 @@ export const AcousticHeatmapLayer2D: React.FC<AcousticHeatmapLayer2DProps> = ({
                 {isHw ? 'ESP32 MIC' : 'DEMO SRC'}
               </text>
               <text
-                x={48}
+                x={isUncalibratedHw ? 52 : 48}
                 y={11}
-                fill={isHw ? '#39966A' : '#FBBF24'}
+                fill={isUncalibratedHw ? '#94A3B8' : (isHw ? '#39966A' : '#FBBF24')}
                 fontSize={7.5}
                 fontFamily="monospace"
                 fontWeight="bold"
               >
-                {Math.round(src.measurementLevelDb)}dB
+                {isUncalibratedHw ? 'RAW (UNCAL)' : `${Math.round(src.measurementLevelDb)} dB`}
               </text>
             </g>
           </g>

@@ -131,13 +131,17 @@ export function generateAcousticHeatmapRaster(
 
   // Filter sources according to requested provenance
   const provenanceFilteredSources = sources.filter((s) => {
+    // Hardware sources that are UNCALIBRATED or not verified SPL cannot be used for dB propagation
+    if (s.dataOrigin === 'HARDWARE' && (!s.isVerifiedSpl || s.calibrationStatus === 'UNCALIBRATED' || s.sourceStatus !== 'ACTIVE')) {
+      return false;
+    }
     if (dataOrigin === 'HARDWARE') {
       return s.dataOrigin === 'HARDWARE';
     }
     if (dataOrigin === 'DEMO') {
       return s.dataOrigin === 'DEMO';
     }
-    // ESTIMATED uses all active models
+    // ESTIMATED uses valid calibrated hardware or synthetic estimation models
     return true;
   });
 
