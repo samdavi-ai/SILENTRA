@@ -40,7 +40,7 @@ export const LibraryViewPage: React.FC = () => {
       setSelectedFloorId(floorParam);
     }
     const viewParam = searchParams.get('view');
-    if (viewParam === '3d' || viewParam === '2d') {
+    if (viewParam === '3d' || viewParam === '2d' || viewParam === 'heatmap') {
       setViewMode(viewParam);
     }
   }, [searchParams, selectSeat, setSelectedFloorId, setViewMode]);
@@ -150,17 +150,18 @@ export const LibraryViewPage: React.FC = () => {
             <span>3D View</span>
           </button>
 
-          {/* Noise Heatmap — Disabled until Phase 4 */}
+          {/* Noise Heatmap — Interactive Phase 4.1 2D Layer */}
           <button
-            disabled
-            title="Acoustic Noise Heatmap scheduled for Phase 4"
-            className="flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-surface-charcoal/40 cursor-not-allowed rounded"
+            onClick={() => setViewMode(viewMode === 'heatmap' ? '2d' : 'heatmap')}
+            className={cn(
+              "flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded transition-colors",
+              viewMode === 'heatmap'
+                ? "bg-forest text-white shadow-xs"
+                : "text-surface-charcoal/70 hover:text-surface-charcoal"
+            )}
           >
-            <Flame className="w-3.5 h-3.5" />
+            <Flame className={cn("w-3.5 h-3.5", viewMode === 'heatmap' ? "text-amber-300" : "text-amber-600")} />
             <span>Noise Heatmap</span>
-            <span className="text-[9px] uppercase tracking-wider bg-surface-grey px-1 py-0.2 rounded border border-surface-border">
-              Phase 4
-            </span>
           </button>
         </div>
 
@@ -207,6 +208,7 @@ export const LibraryViewPage: React.FC = () => {
                 floorData={FLOOR_1_CAD_DATA}
                 selectedSeatId={selectedSeatId}
                 onSeatSelect={(seat) => selectSeat(seat ? seat.id : null)}
+                isHeatmapActive={viewMode === 'heatmap'}
                 className="flex-1"
               />
             )

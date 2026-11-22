@@ -13,37 +13,37 @@
 
 import { WallType } from './spatial.ts';
 
-export type CalibrationStatus = 
-  | 'UNCALIBRATED' 
-  | 'FACTORY' 
-  | 'FIELD_CALIBRATED' 
-  | 'SYNTHETIC' 
+export type CalibrationStatus =
+  | 'UNCALIBRATED'
+  | 'FACTORY'
+  | 'FIELD_CALIBRATED'
+  | 'SYNTHETIC'
   | 'DERIVED';
 
-export type AcousticSourceStatus = 
-  | 'ACTIVE' 
-  | 'STANDBY' 
-  | 'FAULT' 
+export type AcousticSourceStatus =
+  | 'ACTIVE'
+  | 'STANDBY'
+  | 'FAULT'
   | 'OFFLINE';
 
-export type AcousticDataOrigin = 
-  | 'HARDWARE' 
-  | 'DEMO' 
+export type AcousticDataOrigin =
+  | 'HARDWARE'
+  | 'DEMO'
   | 'ESTIMATED';
 
-export type AlertLevel = 
-  | 'WARNING' 
+export type AlertLevel =
+  | 'WARNING'
   | 'CRITICAL';
 
-export type AlertAcknowledgementStatus = 
-  | 'UNACKNOWLEDGED' 
-  | 'ACKNOWLEDGED' 
+export type AlertAcknowledgementStatus =
+  | 'UNACKNOWLEDGED'
+  | 'ACKNOWLEDGED'
   | 'RESOLVED';
 
-export type AttenuationSourceClassification = 
-  | 'MEASURED' 
-  | 'MANUFACTURER_SPECIFIED' 
-  | 'LITERATURE_DERIVED' 
+export type AttenuationSourceClassification =
+  | 'MEASURED'
+  | 'MANUFACTURER_SPECIFIED'
+  | 'LITERATURE_DERIVED'
   | 'PROVISIONAL_ASSUMPTION';
 
 /**
