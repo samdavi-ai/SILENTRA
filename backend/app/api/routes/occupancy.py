@@ -62,6 +62,21 @@ async def get_current_occupancy(
     return await service.get_current_occupancy()
 
 
+@router.get("/occupancy/headcount")
+async def get_occupancy_headcount(
+    service: OccupancyService = Depends(get_occupancy_service),
+):
+    """Retrieve directional live headcount snapshot."""
+    current = await service.get_current_occupancy()
+    return {
+        "current_occupancy": current.library_live_headcount,
+        "library_live_headcount": current.library_live_headcount,
+        "total_configured_seats": current.total_configured_seats,
+        "total_occupied_seats": current.total_occupied_seats,
+        "floors": current.floors,
+    }
+
+
 @router.get("/occupancy/summary", response_model=OccupancySummaryResponse)
 async def get_occupancy_summary(
     service: OccupancyService = Depends(get_occupancy_service),

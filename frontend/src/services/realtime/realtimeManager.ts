@@ -167,7 +167,8 @@ export class RealtimeManager {
       // 1. Fetch Seats Snapshot
       const res = await fetch(`${baseUrl}/api/v1/seats`, { headers });
       if (res.ok) {
-        const seats = await res.json();
+        const json = await res.json();
+        const seats = Array.isArray(json) ? json : (json?.items || []);
         if (Array.isArray(seats)) {
           useLibraryStore.getState().applySeatOccupancySnapshot({
             total_seats: seats.length,
@@ -193,16 +194,17 @@ export class RealtimeManager {
         const headcountRes = await fetch(`${baseUrl}/api/v1/occupancy/headcount`, { headers });
         if (headcountRes.ok) {
           const headcount = await headcountRes.json();
-          if (headcount && typeof headcount.current_occupancy === 'number') {
-            useLibraryStore.getState().updateHeadcount({
-              floor_id: headcount.floor_id || 'floor-1',
-              floor_number: headcount.floor_number ?? 1,
-              current_occupancy: headcount.current_occupancy,
-              net_entries: headcount.net_entries ?? 0,
-              net_exits: headcount.net_exits ?? 0,
-              timestamp: headcount.timestamp || new Date().toISOString(),
-            });
-          }
+          const currentOccupancy = typeof headcount.current_occupancy === 'number'
+            ? headcount.current_occupancy
+            : (typeof headcount.library_live_headcount === 'number' ? headcount.library_live_headcount : 0);
+          useLibraryStore.getState().updateHeadcount({
+            floor_id: headcount.floor_id || 'floor-1',
+            floor_number: headcount.floor_number ?? 1,
+            current_occupancy: currentOccupancy,
+            net_entries: headcount.net_entries ?? 0,
+            net_exits: headcount.net_exits ?? 0,
+            timestamp: headcount.timestamp || new Date().toISOString(),
+          });
         }
       } catch (hcErr) {
         console.debug('[RealtimeManager] Headcount catchup skipped:', hcErr);
