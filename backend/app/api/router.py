@@ -11,6 +11,8 @@ from app.api.routes import (
     acoustics,
     alerts,
     dashboard,
+    websocket,
+    sse,
 )
 
 api_router = APIRouter()
@@ -24,3 +26,5 @@ api_router.include_router(occupancy.router)
 api_router.include_router(acoustics.router)
 api_router.include_router(alerts.router)
 api_router.include_router(dashboard.router)
+api_router.include_router(websocket.router)
+api_router.include_router(sse.router)

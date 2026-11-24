@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone, timedelta
 import time
 from typing import Any, Dict, Optional
+import uuid
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -14,9 +15,11 @@ from app.core.logging import get_logger
 from app.models.device import Device, SensorAssignment
 from app.models.event import OccupancyEvent, EntryExitEvent
 from app.models.acoustic import NoiseReading
+from app.models.outbox import OutboxEvent
 from app.models.seat import Seat
 from app.models.facility import Floor, Zone
 from app.models.telemetry import IngestedMessage, QuarantineMessage
+from app.schemas.realtime_events import RealtimeEventType
 from app.schemas.enums import (
     AcousticDataOrigin,
     CalibrationStatus,
@@ -441,6 +444,34 @@ class TelemetryIngestionPipeline:
             )
             session.add(occ_event)
 
+            # Stage transactional outbox event
+            outbox_event = OutboxEvent(
+                event_id=str(uuid.uuid4()),
+                event_type=RealtimeEventType.SEAT_OCCUPANCY_CHANGED.value,
+                schema_version="1.0.0",
+                entity_type="seat",
+                entity_id=str(seat.id),
+                occurred_at=device_ts,
+                publication_status="PENDING",
+                payload={
+                    "seat_id": str(seat.id),
+                    "seat_code": seat.seat_code,
+                    "floor_id": str(seat.floor_id) if seat.floor_id else None,
+                    "zone_id": str(seat.zone_id) if seat.zone_id else None,
+                    "previous_status": prev_status_str,
+                    "new_status": new_status_str,
+                    "is_occupied": is_occupied,
+                    "changed_at": device_ts.isoformat(),
+                    "confidence": 1.0,
+                    "duration_seconds": payload.get("debounce_duration_ms", 0) // 1000,
+                    "source": "HARDWARE",
+                    "device_code": device.device_code,
+                },
+                correlation_id=payload.get("message_id"),
+                data_origin=DataOrigin.HARDWARE.value,
+            )
+            session.add(outbox_event)
+
         elif msg_type == TelemetryMessageType.ENTRY_EXIT:
             floor_number = payload["floor_number"]
             floor_res = await session.execute(select(Floor).where(Floor.floor_number == floor_number))
@@ -457,6 +488,27 @@ class TelemetryIngestionPipeline:
                 event_timestamp=device_ts,
             )
             session.add(entry_exit)
+
+            outbox_event = OutboxEvent(
+                event_id=str(uuid.uuid4()),
+                event_type=RealtimeEventType.GATE_PASSAGE_RECORDED.value,
+                schema_version="1.0.0",
+                entity_type="gate",
+                entity_id=str(payload["gate_id"]),
+                occurred_at=device_ts,
+                publication_status="PENDING",
+                payload={
+                    "gate_id": str(payload["gate_id"]),
+                    "floor_id": str(floor.id),
+                    "floor_number": floor.floor_number,
+                    "direction": payload["direction"],
+                    "sensor_channel": f"BEAM_SEQ_{len(payload.get('beam_sequence', []))}",
+                    "timestamp": device_ts.isoformat(),
+                },
+                correlation_id=payload.get("message_id"),
+                data_origin=DataOrigin.HARDWARE.value,
+            )
+            session.add(outbox_event)
 
         elif msg_type == TelemetryMessageType.ACOUSTIC_SAMPLE:
             zone_code = parsed_topic.entity_id
@@ -484,6 +536,31 @@ class TelemetryIngestionPipeline:
             )
             session.add(reading)
 
+            outbox_event = OutboxEvent(
+                event_id=str(uuid.uuid4()),
+                event_type=RealtimeEventType.ACOUSTIC_SAMPLE_RECEIVED.value,
+                schema_version="1.0.0",
+                entity_type="zone",
+                entity_id=str(zone.zone_code),
+                occurred_at=device_ts,
+                publication_status="PENDING",
+                payload={
+                    "zone_id": str(zone.id),
+                    "zone_code": zone.zone_code,
+                    "floor_id": str(zone.floor_id) if zone.floor_id else None,
+                    "device_code": device.device_code,
+                    "raw_amplitude": payload.get("raw_digital_rms"),
+                    "peak_decibel": payload.get("raw_digital_peak"),
+                    "is_verified_spl": False,
+                    "calibration_status": "UNCALIBRATED",
+                    "sample_window_ms": payload.get("sample_window_ms", 1000),
+                    "timestamp": device_ts.isoformat(),
+                },
+                correlation_id=payload.get("message_id"),
+                data_origin=AcousticDataOrigin.HARDWARE.value,
+            )
+            session.add(outbox_event)
+
         elif msg_type == TelemetryMessageType.DEVICE_HEARTBEAT:
             # Update device live telemetry (only if commissioned)
             device.last_seen_at = datetime.now(timezone.utc)
@@ -492,7 +569,29 @@ class TelemetryIngestionPipeline:
             device.uptime_seconds = payload.get("uptime_seconds")
             device.status = DeviceStatus.ONLINE
 
+            outbox_event = OutboxEvent(
+                event_id=str(uuid.uuid4()),
+                event_type=RealtimeEventType.DEVICE_HEARTBEAT_RECEIVED.value,
+                schema_version="1.0.0",
+                entity_type="device",
+                entity_id=device.device_code,
+                occurred_at=device_ts,
+                publication_status="PENDING",
+                payload={
+                    "device_code": device.device_code,
+                    "wifi_rssi_dbm": payload.get("wifi_rssi_dbm"),
+                    "free_heap_bytes": payload.get("free_heap_bytes"),
+                    "uptime_seconds": payload.get("uptime_seconds"),
+                    "battery_pct": payload.get("battery_pct"),
+                    "timestamp": device_ts.isoformat(),
+                },
+                correlation_id=payload.get("message_id"),
+                data_origin=DataOrigin.HARDWARE.value,
+            )
+            session.add(outbox_event)
+
         elif msg_type == TelemetryMessageType.DEVICE_AVAILABILITY:
+            prev_status = device.status.value
             status_str = payload.get("status")
             if status_str == "OFFLINE":
                 # LWT disconnection: sets status to OFFLINE (does NOT revoke commissioning)
@@ -501,10 +600,53 @@ class TelemetryIngestionPipeline:
                 device.status = DeviceStatus.ONLINE
                 device.last_seen_at = datetime.now(timezone.utc)
 
+            outbox_event = OutboxEvent(
+                event_id=str(uuid.uuid4()),
+                event_type=RealtimeEventType.DEVICE_AVAILABILITY_CHANGED.value,
+                schema_version="1.0.0",
+                entity_type="device",
+                entity_id=device.device_code,
+                occurred_at=device_ts,
+                publication_status="PENDING",
+                payload={
+                    "device_code": device.device_code,
+                    "previous_status": prev_status,
+                    "new_status": device.status.value,
+                    "status_reason": payload.get("reason", "LWT_DISCONNECT" if device.status.value == "OFFLINE" else "CONNECTED"),
+                    "timestamp": device_ts.isoformat(),
+                },
+                correlation_id=payload.get("message_id"),
+                data_origin=DataOrigin.HARDWARE.value,
+            )
+            session.add(outbox_event)
+
         elif msg_type == TelemetryMessageType.DEVICE_DIAGNOSTICS:
+            prev_status = device.status.value
             severity = payload.get("severity")
             if severity in ("ERROR", "CRITICAL"):
                 device.status = DeviceStatus.DEGRADED
+
+            outbox_event = OutboxEvent(
+                event_id=str(uuid.uuid4()),
+                event_type=RealtimeEventType.DEVICE_STATUS_CHANGED.value,
+                schema_version="1.0.0",
+                entity_type="device",
+                entity_id=device.device_code,
+                occurred_at=device_ts,
+                publication_status="PENDING",
+                payload={
+                    "device_code": device.device_code,
+                    "previous_status": prev_status,
+                    "new_status": device.status.value,
+                    "severity": severity,
+                    "error_code": payload.get("error_code"),
+                    "message": payload.get("message"),
+                    "timestamp": device_ts.isoformat(),
+                },
+                correlation_id=payload.get("message_id"),
+                data_origin=DataOrigin.HARDWARE.value,
+            )
+            session.add(outbox_event)
 
     async def _quarantine_message(
         self,

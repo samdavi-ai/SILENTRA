@@ -54,6 +54,9 @@ def test_alembic_upgrade_downgrade_cycle(alembic_cfg):
         "alerts",
         "alert_transitions",
         "seat_allocations",
+        "ingested_messages",
+        "quarantine_messages",
+        "outbox_events",
         "alembic_version",
     }
     missing_tables = expected_tables - tables_after_upgrade

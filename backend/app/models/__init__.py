@@ -9,6 +9,7 @@ from app.models.event import OccupancyEvent, EntryExitEvent
 from app.models.acoustic import NoiseReading
 from app.models.alert import Alert, AlertTransition
 from app.models.telemetry import IngestedMessage, QuarantineMessage
+from app.models.outbox import OutboxEvent
 
 __all__ = [
     "User",
@@ -26,4 +27,5 @@ __all__ = [
     "AlertTransition",
     "IngestedMessage",
     "QuarantineMessage",
+    "OutboxEvent",
 ]

@@ -33,30 +33,18 @@ class OperatorContext(BaseModel):
     auth_method: str = "development"
 
 
-async def get_current_operator(
-    credentials: Optional[HTTPAuthorizationCredentials] = Security(bearer_scheme),
-) -> OperatorContext:
+def authenticate_token(token: Optional[str]) -> OperatorContext:
     """
-    Explicit Authentication Dependency Boundary.
-
-    Architectural Contract:
-    - Production Mode (settings.ENVIRONMENT == "production"):
-      Requires an active, valid Bearer token.
-      Unauthenticated mutation requests are strictly rejected with HTTP 401 UNAUTHORIZED.
-    - Development / Testing Mode (settings.ENVIRONMENT != "production"):
-      If an Authorization Bearer token is supplied:
-        - If 'invalid_token' or empty: rejected with HTTP 401 UNAUTHORIZED.
-        - Otherwise, token is accepted as authenticated development operator.
-      If NO Authorization header is supplied:
-        - Defaults to explicit unauthenticated development context:
-          'Operator [Unauthenticated Development Context]'.
-        - Under NO circumstances is client payload spoofing accepted.
+    Validates a raw Bearer token string according to environment security policy.
+    Used by REST endpoints, WebSocket handshakes, and Server-Sent Event connections.
     """
     is_production = settings.ENVIRONMENT.lower() == "production"
 
-    if credentials:
-        token = credentials.credentials.strip()
-        if not token or token.lower() in ("invalid_token", "invalid", "revoked"):
+    if token:
+        clean_token = token.strip()
+        if clean_token.startswith("Bearer "):
+            clean_token = clean_token[7:].strip()
+        if not clean_token or clean_token.lower() in ("invalid_token", "invalid", "revoked"):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail={
@@ -66,10 +54,7 @@ async def get_current_operator(
                 headers={"WWW-Authenticate": "Bearer"},
             )
         
-        # Valid test/dev Bearer token provided
-        operator_name = token
-        if token.startswith("Bearer "):
-            operator_name = token[7:].strip()
+        operator_name = clean_token
         if not operator_name or operator_name == "token":
             operator_name = "Librarian [Authenticated Context]"
 
@@ -87,7 +72,7 @@ async def get_current_operator(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
                 "code": "AUTHENTICATION_REQUIRED",
-                "message": "Authentication required for operator mutation in production environment.",
+                "message": "Authentication required in production environment.",
             },
             headers={"WWW-Authenticate": "Bearer"},
         )
@@ -100,3 +85,13 @@ async def get_current_operator(
         role="operator",
         auth_method="development",
     )
+
+
+async def get_current_operator(
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(bearer_scheme),
+) -> OperatorContext:
+    """
+    Explicit Authentication Dependency Boundary.
+    """
+    token = credentials.credentials if credentials else None
+    return authenticate_token(token)

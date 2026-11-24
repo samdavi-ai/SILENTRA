@@ -16,6 +16,8 @@ from app.core.exceptions import (
 )
 from app.db.session import AsyncSessionLocal
 from app.mqtt import TelemetryIngestionPipeline, MqttSubscriber
+from app.realtime import OutboxDispatcher
+from app.api.routes import websocket
 
 logger = get_logger("app.main")
 
@@ -43,8 +45,20 @@ async def lifespan(app: FastAPI):
         except Exception as exc:
             logger.warning("Could not start MQTT Telemetry Subscriber: %s", exc)
 
+    outbox_dispatcher = None
+    if settings.ENVIRONMENT != "testing":
+        try:
+            outbox_dispatcher = OutboxDispatcher(session_factory=AsyncSessionLocal)
+            app.state.outbox_dispatcher = outbox_dispatcher
+            await outbox_dispatcher.start()
+            logger.info("Outbox Dispatcher background worker started.")
+        except Exception as exc:
+            logger.warning("Could not start Outbox Dispatcher: %s", exc)
+
     yield
 
+    if outbox_dispatcher:
+        await outbox_dispatcher.stop()
     if subscriber:
         await subscriber.stop()
     logger.info("Shutting down %s...", settings.APP_NAME)
@@ -139,3 +153,6 @@ async def root():
 
 # Mount API v1 router
 app.include_router(api_router, prefix="/api/v1")
+
+# Mount root WebSocket endpoint alias (/ws)
+app.include_router(websocket.router)
