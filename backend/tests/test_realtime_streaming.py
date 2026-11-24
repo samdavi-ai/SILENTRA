@@ -320,22 +320,30 @@ async def test_outbox_dispatcher_retry_and_abandonment(realtime_test_env):
         ))
         await session.commit()
 
-    # Dispatch cycle 1: retry 1 (FAILED)
+    # Dispatch cycle 1: retry 1 (FAILED with backoff)
     await dispatcher.dispatch_pending(limit=1)
     async with session_factory() as session:
         ev = (await session.execute(select(OutboxEvent).where(OutboxEvent.event_id == ev_id))).scalar_one()
         assert ev.retry_count == 1
         assert ev.publication_status == "FAILED"
         assert "Simulated network delivery failure" in ev.last_error
+        assert ev.next_retry_at is not None
+        # Advance backoff timer for deterministic test execution of cycle 2
+        ev.next_retry_at = None
+        await session.commit()
 
-    # Dispatch cycle 2: retry 2 (FAILED)
+    # Dispatch cycle 2: retry 2 (FAILED with backoff)
     await dispatcher.dispatch_pending(limit=1)
     async with session_factory() as session:
         ev = (await session.execute(select(OutboxEvent).where(OutboxEvent.event_id == ev_id))).scalar_one()
         assert ev.retry_count == 2
         assert ev.publication_status == "FAILED"
+        assert ev.next_retry_at is not None
+        # Advance backoff timer for deterministic test execution of cycle 3
+        ev.next_retry_at = None
+        await session.commit()
 
-    # Dispatch cycle 3: retry 3 (ABANDONED)
+    # Dispatch cycle 3: retry 3 (ABANDONED upon exceeding max_retries)
     await dispatcher.dispatch_pending(limit=1)
     async with session_factory() as session:
         ev = (await session.execute(select(OutboxEvent).where(OutboxEvent.event_id == ev_id))).scalar_one()

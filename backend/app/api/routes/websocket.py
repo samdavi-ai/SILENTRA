@@ -2,7 +2,7 @@
 SILENTRA — Authenticated WebSocket Real-Time Telemetry Endpoint
 
 Provides bidirectional real-time event streaming, client-defined subscription filtering,
-and ping/pong keepalive.
+ping/pong keepalive, and non-blocking backpressure notification.
 """
 import asyncio
 from datetime import datetime, timezone
@@ -12,7 +12,7 @@ import uuid
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, HTTPException, status
 
 from app.core.logging import get_logger
-from app.api.deps_auth import authenticate_token, consume_websocket_ticket
+from app.api.deps_auth import authenticate_token, consume_websocket_ticket, redact_ticket
 from app.realtime.broadcaster import broadcaster
 from app.schemas.realtime_events import RealtimeEventEnvelope
 
@@ -34,9 +34,9 @@ async def websocket_endpoint(
     """
     # 1. Authenticate connection: Check single-use ticket first if provided
     if ticket:
-        operator = consume_websocket_ticket(ticket)
+        operator = consume_websocket_ticket(ticket, expected_purpose="ws")
         if not operator:
-            logger.warning("WebSocket ticket invalid or expired: %s", ticket)
+            logger.warning("WebSocket ticket rejected or expired: %s", redact_ticket(ticket))
             await websocket.close(code=4001, reason="Invalid or expired ticket")
             return
     else:
@@ -109,10 +109,28 @@ async def websocket_endpoint(
                 logger.debug("WebSocket reader loop terminated: %s", exc)
 
         async def writer_loop():
-            """Pushes queued events to the client."""
+            """Pushes queued events to the client and alerts on backpressure overflow."""
             try:
                 while True:
                     event: RealtimeEventEnvelope = await queue.get()
+                    sub = broadcaster.get_client(client_id)
+                    if sub and sub.has_overflowed and not sub.resync_notified:
+                        sub.resync_notified = True
+                        resync_envelope = RealtimeEventEnvelope(
+                            event_id=f"resync-{uuid.uuid4().hex[:8]}",
+                            event_type="control.resync_required",
+                            schema_version="1.0.0",
+                            entity_type="control",
+                            entity_id=client_id,
+                            occurred_at=datetime.now(timezone.utc),
+                            payload={
+                                "reason": "QUEUE_OVERFLOW_BACKPRESSURE",
+                                "dropped_count": sub.messages_dropped,
+                                "action": "RESYNC_RECOMMENDED",
+                            },
+                            data_origin="DERIVED",
+                        )
+                        await websocket.send_text(resync_envelope.model_dump_json())
                     await websocket.send_text(event.model_dump_json())
             except WebSocketDisconnect:
                 pass

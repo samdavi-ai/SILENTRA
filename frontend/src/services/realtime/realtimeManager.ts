@@ -80,6 +80,11 @@ export class RealtimeManager {
     });
 
     this.wsClient.onAny((event: RealtimeEventEnvelope) => {
+      if ((event.event_type as string) === 'control.resync_required') {
+        console.warn('[RealtimeManager] WebSocket requested state resynchronization:', event.payload);
+        this.catchUpSynchronization();
+        return;
+      }
       eventProcessor.processEvent(event);
     });
 
@@ -121,6 +126,11 @@ export class RealtimeManager {
     });
 
     this.sseClient.onAny((event: RealtimeEventEnvelope) => {
+      if ((event.event_type as string) === 'control.resync_required') {
+        console.warn('[RealtimeManager] SSE requested state resynchronization:', event.payload);
+        this.catchUpSynchronization();
+        return;
+      }
       eventProcessor.processEvent(event);
     });
 
@@ -145,9 +155,17 @@ export class RealtimeManager {
   }
 
   public async catchUpSynchronization(): Promise<void> {
+    useLibraryStore.getState().setStreamingStatus('RESYNCHRONIZING');
+
     try {
       const baseUrl = this.options.apiBaseUrl || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:8000');
-      const res = await fetch(`${baseUrl}/api/v1/seats`);
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (this.options.authHeader) {
+        headers['Authorization'] = this.options.authHeader;
+      }
+
+      // 1. Fetch Seats Snapshot
+      const res = await fetch(`${baseUrl}/api/v1/seats`, { headers });
       if (res.ok) {
         const seats = await res.json();
         if (Array.isArray(seats)) {
@@ -169,8 +187,32 @@ export class RealtimeManager {
           });
         }
       }
+
+      // 2. Fetch Active Headcount
+      try {
+        const headcountRes = await fetch(`${baseUrl}/api/v1/occupancy/headcount`, { headers });
+        if (headcountRes.ok) {
+          const headcount = await headcountRes.json();
+          if (headcount && typeof headcount.current_occupancy === 'number') {
+            useLibraryStore.getState().updateHeadcount({
+              floor_id: headcount.floor_id || 'floor-1',
+              floor_number: headcount.floor_number ?? 1,
+              current_occupancy: headcount.current_occupancy,
+              net_entries: headcount.net_entries ?? 0,
+              net_exits: headcount.net_exits ?? 0,
+              timestamp: headcount.timestamp || new Date().toISOString(),
+            });
+          }
+        }
+      } catch (hcErr) {
+        console.debug('[RealtimeManager] Headcount catchup skipped:', hcErr);
+      }
+
+      // Sync successful: restore CONNECTED status
+      useLibraryStore.getState().setStreamingStatus('CONNECTED');
     } catch (err) {
-      console.debug('[RealtimeManager] Snapshot catch-up sync skipped:', err);
+      console.warn('[RealtimeManager] Multi-domain snapshot catch-up failed:', err);
+      useLibraryStore.getState().setStreamingStatus('DEGRADED');
     }
   }
 

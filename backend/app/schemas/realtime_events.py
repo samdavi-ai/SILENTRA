@@ -38,6 +38,9 @@ class RealtimeEventType(str, Enum):
     # Facility
     FLOOR_STATUS_UPDATED = "floor.status.updated"
     ZONE_STATUS_UPDATED = "zone.status.updated"
+    
+    # Flow Control & Resynchronization
+    CONTROL_RESYNC_REQUIRED = "control.resync_required"
 
 
 class RealtimeEventEnvelope(BaseModel):

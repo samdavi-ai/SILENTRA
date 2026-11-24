@@ -80,25 +80,36 @@ async def get_mqtt_health(request: Request):
 @router.get("/health/realtime", summary="Real-Time Streaming Health & Metrics Probe")
 async def get_realtime_health(request: Request):
     """
-    Returns live metrics for WebSocket/SSE connections, outbox dispatcher,
-    and pending outbox queue depth.
+    Returns comprehensive metrics for WebSocket/SSE connections, outbox dispatcher,
+    shared broadcast transport, and outbox queue depth/retries.
     """
     from app.realtime.broadcaster import broadcaster
 
     metrics = broadcaster.get_metrics()
     dispatcher_status = None
-    outbox_pending = 0
+    outbox_metrics = {
+        "pending": 0,
+        "claimed": 0,
+        "failed": 0,
+        "abandoned": 0,
+        "published": 0,
+        "oldest_pending_age_seconds": None,
+    }
+    instance_id = None
 
     if hasattr(request.app.state, "outbox_dispatcher") and request.app.state.outbox_dispatcher:
         dispatcher = request.app.state.outbox_dispatcher
+        instance_id = dispatcher.instance_id
         dispatcher_status = dispatcher.get_health_status()
-        outbox_pending = await dispatcher.get_pending_count()
+        outbox_metrics = await dispatcher.get_outbox_metrics()
 
     return {
         "status": "healthy",
+        "instance_id": instance_id,
         "broadcaster": metrics,
         "dispatcher": dispatcher_status,
-        "outbox_pending": outbox_pending,
+        "outbox": outbox_metrics,
+        "outbox_pending": outbox_metrics.get("pending", 0),  # Backwards compatibility
     }
 
 

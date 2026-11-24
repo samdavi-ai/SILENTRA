@@ -34,7 +34,10 @@ class OutboxEvent(Base):
         default="PENDING",
         index=True,
         nullable=False,
-    )  # PENDING, PUBLISHED, FAILED, ABANDONED
+    )  # PENDING, CLAIMED, PUBLISHED, FAILED, ABANDONED
+    claimed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    claimed_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    next_retry_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     max_retries: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
     last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -44,6 +47,7 @@ class OutboxEvent(Base):
 
     __table_args__ = (
         Index("idx_outbox_status_occurred", "publication_status", "occurred_at"),
+        Index("idx_outbox_claim_dispatch", "publication_status", "next_retry_at", "occurred_at"),
         Index("idx_outbox_entity", "entity_type", "entity_id"),
         Index("idx_outbox_occurred_at", "occurred_at"),
     )

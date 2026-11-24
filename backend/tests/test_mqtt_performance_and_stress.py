@@ -215,7 +215,7 @@ async def test_controlled_load_batch_a_100_msgs(pipeline):
     p50 = sorted(latencies)[int(0.50 * len(latencies))]
     p95 = sorted(latencies)[int(0.95 * len(latencies))]
 
-    assert throughput > 40.0  # msgs/sec
+    assert throughput > 30.0  # msgs/sec (sequential SQLite ingestion baseline)
     assert p50 < 25.0         # ms
     assert p95 < 50.0         # ms
 

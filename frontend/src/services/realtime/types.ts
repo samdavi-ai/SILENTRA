@@ -17,7 +17,8 @@ export type RealtimeEventType =
   | 'alert.acknowledged'
   | 'alert.resolved'
   | 'floor.status.updated'
-  | 'zone.status.updated';
+  | 'zone.status.updated'
+  | 'control.resync_required';
 
 export interface RealtimeEventEnvelope<T = any> {
   event_id: string;
@@ -196,5 +197,6 @@ export type RealtimeConnectionStatus =
   | 'CONNECTED'
   | 'DISCONNECTED'
   | 'RECONNECTING'
+  | 'RESYNCHRONIZING'
   | 'DEGRADED'
   | 'AUTH_REQUIRED';

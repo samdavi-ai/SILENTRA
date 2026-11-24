@@ -205,6 +205,16 @@ export const useLibraryStore = create<LibraryState>((set) => ({
     const updatedSeats = state.seats.map((seat) => {
       const snapItem = seatMap.get(seat.seatCode);
       if (!snapItem) return seat;
+
+      // Prevent stale snapshot data from overwriting newer live seat telemetry
+      if (snapItem.last_updated && seat.lastStatusChange) {
+        const snapTime = new Date(snapItem.last_updated).getTime();
+        const currentSeatTime = new Date(seat.lastStatusChange).getTime();
+        if (!isNaN(snapTime) && !isNaN(currentSeatTime) && snapTime <= currentSeatTime) {
+          return seat;
+        }
+      }
+
       const status: OccupancyStatus = snapItem.is_occupied
         ? 'OCCUPIED'
         : (snapItem.status === 'UNKNOWN' ? 'UNKNOWN' : 'AVAILABLE');

@@ -109,6 +109,25 @@ export class SilentraSseClient {
         }
       };
 
+      // Handle server-initiated resync signaling for expired or unknown replay cursors
+      this.eventSource.addEventListener('silentra.resync_required', (event: MessageEvent) => {
+        try {
+          const payload = JSON.parse(event.data);
+          this.dispatchEvent({
+            event_id: `resync-${Date.now()}`,
+            event_type: 'control.resync_required' as any,
+            schema_version: '1.0.0',
+            entity_type: 'control',
+            entity_id: '*',
+            occurred_at: new Date().toISOString(),
+            payload,
+            data_origin: 'DERIVED',
+          });
+        } catch (err) {
+          console.warn('[SilentraSSE] Error parsing silentra.resync_required event:', err);
+        }
+      });
+
       this.eventSource.onerror = () => {
         this.setStatus('RECONNECTING');
       };
