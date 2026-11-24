@@ -123,16 +123,15 @@ class MessageValidator:
                 f"Unsupported schema version: '{schema_version}'; expected '{SUPPORTED_SCHEMA_VERSION}'"
             )
 
-        # 5. JSON Schema validation
+        # 5. JSON Schema validation (optimized short-circuit evaluation)
         validator = self._validators.get(parsed_topic.expected_schema)
         if not validator:
             raise SchemaValidationError(f"No schema validator compiled for: '{parsed_topic.expected_schema}'")
 
-        errors = list(validator.iter_errors(payload))
-        if errors:
-            first_err = errors[0]
-            err_path = ".".join(str(p) for p in first_err.absolute_path) or "root"
-            raise SchemaValidationError(f"Schema validation failed at '{err_path}': {first_err.message}")
+        err = next(validator.iter_errors(payload), None)
+        if err is not None:
+            err_path = ".".join(str(p) for p in err.absolute_path) or "root"
+            raise SchemaValidationError(f"Schema validation failed at '{err_path}': {err.message}")
 
         # 6. Anti-spoofing Topic-to-Payload Identity Matching
         topic_entity = parsed_topic.entity_id

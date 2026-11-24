@@ -399,6 +399,180 @@ async def test_real_wire_dead_letter_quarantine_acknowledges(pipeline, seed_topo
         await broker.stop()
 
 
+@pytest.mark.asyncio
+async def test_real_wire_duplicate_message_acknowledges(pipeline, seed_topology, session_factory):
+    """[REAL WIRE SOCKET INTEGRATION] Verifies duplicate QoS 1 message receives wire PUBACK only after duplicate status is verified."""
+    broker = WireMockBroker(port=0)
+    await broker.start()
+
+    subscriber = MqttSubscriber(
+        pipeline=pipeline,
+        host="127.0.0.1",
+        port=broker.actual_port,
+        client_id="test_dup_ack_subscriber",
+        username="srv_telemetry_ingestion",
+        password="silentra_test_password",
+        clean_session=False,
+    )
+    await subscriber.start()
+
+    try:
+        await asyncio.sleep(0.3)
+        assert subscriber.is_connected is True
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        msg_id = str(uuid.uuid4())
+        payload = {
+            "schema_version": "1.0.0",
+            "message_id": msg_id,
+            "device_id": "ESP32-DEV-TEST-01",
+            "seat_code": "FL01-ZNA-S001",
+            "channel_or_pin": "GPIO_14",
+            "sequence_number": 10,
+            "is_occupied": True,
+            "raw_state": 0,
+            "debounce_duration_ms": 1500,
+            "timestamp": now_iso,
+            "data_origin": "HARDWARE",
+        }
+        topic = "silentra/dev/main-lib/seat/FL01-ZNA-S001/occupancy"
+        raw_bytes = json.dumps(payload).encode("utf-8")
+
+        # 1. First injection: commits to DB and gets PUBACK
+        mid1 = await broker.inject_publish(topic, raw_bytes, qos=1)
+        acked1 = await broker.wait_for_puback(mid1, timeout=2.0)
+        assert acked1 is True
+
+        # 2. Duplicate injection (same device_id, message_id)
+        mid2 = await broker.inject_publish(topic, raw_bytes, qos=1)
+        acked2 = await broker.wait_for_puback(mid2, timeout=2.0)
+        assert acked2 is True
+
+        # Verify idempotency: only 1 IngestedMessage and 1 OccupancyEvent in DB
+        async with session_factory() as session:
+            ingested = (await session.execute(
+                select(IngestedMessage).where(IngestedMessage.message_id == msg_id)
+            )).scalars().all()
+            assert len(ingested) == 1
+
+            events = (await session.execute(select(OccupancyEvent))).scalars().all()
+            assert len(events) == 1
+
+        assert pipeline.metrics.duplicates_detected >= 1
+    finally:
+        await subscriber.stop()
+        await broker.stop()
+
+
+@pytest.mark.asyncio
+async def test_real_wire_reconnect_redelivers_unacknowledged_message(pipeline, seed_topology, session_factory, monkeypatch):
+    """[REAL WIRE SOCKET INTEGRATION] Verifies unacknowledged message is redelivered and committed after recovery."""
+    broker = WireMockBroker(port=0)
+    await broker.start()
+
+    subscriber = MqttSubscriber(
+        pipeline=pipeline,
+        host="127.0.0.1",
+        port=broker.actual_port,
+        client_id="test_reconnect_subscriber",
+        username="srv_telemetry_ingestion",
+        password="silentra_test_password",
+        clean_session=False,
+    )
+
+    # 1. First attempt fails due to simulated transient DB failure
+    fail_db = True
+    original_dispatch = pipeline._dispatch_domain_action
+
+    async def transient_fail(*args, **kwargs):
+        if fail_db:
+            raise RuntimeError("Transient Database Glitch")
+        return await original_dispatch(*args, **kwargs)
+
+    monkeypatch.setattr(pipeline, "_dispatch_domain_action", transient_fail)
+
+    await subscriber.start()
+
+    try:
+        await asyncio.sleep(0.3)
+        assert subscriber.is_connected is True
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        msg_id = str(uuid.uuid4())
+        payload = {
+            "schema_version": "1.0.0",
+            "message_id": msg_id,
+            "device_id": "ESP32-DEV-TEST-01",
+            "seat_code": "FL01-ZNA-S001",
+            "channel_or_pin": "GPIO_14",
+            "sequence_number": 11,
+            "is_occupied": True,
+            "raw_state": 0,
+            "debounce_duration_ms": 1500,
+            "timestamp": now_iso,
+            "data_origin": "HARDWARE",
+        }
+        topic = "silentra/dev/main-lib/seat/FL01-ZNA-S001/occupancy"
+        raw_bytes = json.dumps(payload).encode("utf-8")
+
+        # Initial publish fails -> PUBACK suppressed
+        mid1 = await broker.inject_publish(topic, raw_bytes, qos=1)
+        acked1 = await broker.wait_for_puback(mid1, timeout=1.0)
+        assert acked1 is False
+
+        # DB recovers
+        fail_db = False
+
+        # Broker redelivers the message (simulating unacknowledged in-flight retransmission)
+        mid2 = await broker.inject_publish(topic, raw_bytes, qos=1)
+        acked2 = await broker.wait_for_puback(mid2, timeout=2.0)
+        assert acked2 is True
+
+        # Confirm persisted in DB
+        async with session_factory() as session:
+            ingested = (await session.execute(
+                select(IngestedMessage).where(IngestedMessage.message_id == msg_id)
+            )).scalar_one_or_none()
+            assert ingested is not None
+            assert ingested.status == "ACCEPTED"
+    finally:
+        await subscriber.stop()
+        await broker.stop()
+
+
+@pytest.mark.asyncio
+async def test_subscriber_shutdown_suppresses_unprocessed_acknowledgement(pipeline, seed_topology):
+    """[UNIT] Verifies that stopping the subscriber daemon never acknowledges messages pending in queue."""
+    subscriber = MqttSubscriber(
+        pipeline=pipeline,
+        host="127.0.0.1",
+        port=1883,
+        client_id="test_shutdown_subscriber",
+    )
+
+    ack_called = False
+
+    def mock_ack():
+        nonlocal ack_called
+        ack_called = True
+
+    # Manually enqueue an item to the internal queue without starting worker loop
+    subscriber._message_queue.put_nowait((
+        "silentra/dev/main-lib/seat/FL01-ZNA-S001/occupancy",
+        b'{"test": "payload"}',
+        1,
+        101,
+        mock_ack,
+    ))
+    assert subscriber._message_queue.qsize() == 1
+
+    # Stop subscriber
+    await subscriber.stop()
+
+    # Worker never acknowledged the unprocessed message
+    assert ack_called is False
+
+
 # ==============================================================================
 # SECTION 6: CONCURRENT DATABASE IDEMPOTENCY & RECOVERY TESTS
 # ==============================================================================

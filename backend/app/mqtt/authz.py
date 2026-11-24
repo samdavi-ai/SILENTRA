@@ -126,6 +126,8 @@ async def verify_device_authorization(
                 f"(pin: '{channel_or_pin}')"
             )
 
+        device._resolved_target = seat
+
     elif parsed_topic.domain == "gate":
         gate_id = parsed_topic.entity_id
         sa_stmt = select(SensorAssignment).where(
@@ -163,6 +165,8 @@ async def verify_device_authorization(
             raise UnauthorizedTopicError(
                 f"Device '{device_code}' has no active I2S_MIC SensorAssignment for zone '{zone_code}'"
             )
+
+        device._resolved_target = zone
 
     elif parsed_topic.domain == "device":
         if device.device_code != parsed_topic.entity_id:

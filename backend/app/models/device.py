@@ -4,7 +4,7 @@ SILENTRA — IoT Device & Sensor Assignment Models
 import uuid
 from datetime import datetime
 from typing import Optional, List
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, String, UniqueConstraint, Uuid
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
@@ -59,4 +59,6 @@ class SensorAssignment(Base, TimestampMixin):
 
     __table_args__ = (
         UniqueConstraint("device_id", "channel_or_pin", name="uq_sensor_device_channel"),
+        Index("idx_sensor_assignments_device_seat", "device_id", "target_seat_id"),
+        Index("idx_sensor_assignments_device_zone", "device_id", "target_zone_id"),
     )

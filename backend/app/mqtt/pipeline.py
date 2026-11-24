@@ -75,6 +75,7 @@ class TelemetryMetrics:
     quarantine_count: int = 0
     messages_acknowledged: int = 0
     messages_unacknowledged: int = 0
+    backpressure_events: int = 0
     queue_high_water_mark: int = 0
     reconnect_attempts: int = 0
     last_connected_at: Optional[datetime] = None
@@ -107,6 +108,9 @@ class TelemetryMetrics:
     def record_unacknowledged(self):
         self.messages_unacknowledged += 1
 
+    def record_backpressure(self):
+        self.backpressure_events += 1
+
     def update_queue_high_water_mark(self, current_depth: int):
         if current_depth > self.queue_high_water_mark:
             self.queue_high_water_mark = current_depth
@@ -123,6 +127,7 @@ class TelemetryMetrics:
             "quarantine_count": self.quarantine_count,
             "messages_acknowledged": self.messages_acknowledged,
             "messages_unacknowledged": self.messages_unacknowledged,
+            "backpressure_events": self.backpressure_events,
             "queue_high_water_mark": self.queue_high_water_mark,
             "reconnect_attempts": self.reconnect_attempts,
             "last_connected_at": self.last_connected_at.isoformat() if self.last_connected_at else None,
@@ -399,8 +404,10 @@ class TelemetryIngestionPipeline:
 
         if msg_type == TelemetryMessageType.SEAT_OCCUPANCY:
             seat_code = parsed_topic.entity_id
-            seat_res = await session.execute(select(Seat).where(Seat.seat_code == seat_code))
-            seat = seat_res.scalar_one_or_none()
+            seat = getattr(device, "_resolved_target", None)
+            if not isinstance(seat, Seat) or getattr(seat, "seat_code", None) != seat_code:
+                seat_res = await session.execute(select(Seat).where(Seat.seat_code == seat_code))
+                seat = seat_res.scalar_one_or_none()
             if not seat:
                 return
 
@@ -453,8 +460,10 @@ class TelemetryIngestionPipeline:
 
         elif msg_type == TelemetryMessageType.ACOUSTIC_SAMPLE:
             zone_code = parsed_topic.entity_id
-            zone_res = await session.execute(select(Zone).where(Zone.zone_code == zone_code))
-            zone = zone_res.scalar_one_or_none()
+            zone = getattr(device, "_resolved_target", None)
+            if not isinstance(zone, Zone) or getattr(zone, "zone_code", None) != zone_code:
+                zone_res = await session.execute(select(Zone).where(Zone.zone_code == zone_code))
+                zone = zone_res.scalar_one_or_none()
             if not zone:
                 return
 

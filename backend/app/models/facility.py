@@ -3,7 +3,7 @@ SILENTRA — Floor & Zone Models
 """
 import uuid
 from typing import Optional, List, Dict, Any
-from sqlalchemy import Boolean, Enum, Float, ForeignKey, Integer, JSON, String, UniqueConstraint, Uuid
+from sqlalchemy import Boolean, Enum, Float, ForeignKey, Index, Integer, JSON, String, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
@@ -47,4 +47,5 @@ class Zone(Base, TimestampMixin):
 
     __table_args__ = (
         UniqueConstraint("floor_id", "zone_code", name="uq_zones_floor_zone_code"),
+        Index("idx_zones_zone_code", "zone_code"),
     )

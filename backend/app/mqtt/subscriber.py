@@ -34,6 +34,7 @@ class MqttSubscriber:
         environment: Optional[str] = None,
         clean_session: bool = False,
         queue_size: int = 1000,
+        backpressure_timeout: float = 0.5,
     ):
         self.pipeline = pipeline
         self.host = host or settings.MQTT_BROKER_HOST
@@ -44,6 +45,7 @@ class MqttSubscriber:
         self.keepalive = keepalive
         self.environment = environment or settings.ENVIRONMENT
         self.clean_session = clean_session
+        self.backpressure_timeout = backpressure_timeout
 
         self._is_running = False
         self._is_connected = False
@@ -159,7 +161,7 @@ class MqttSubscriber:
                         # Explicit acknowledgement closure bound to message mid & qos
                         ack_closure = (lambda m=message.mid, q=message.qos: client._client.ack(m, q)) if message.qos > 0 else None
 
-                        # Enqueue message with backpressure
+                        # Enqueue message with bounded backpressure
                         try:
                             self._message_queue.put_nowait((
                                 str(message.topic),
@@ -170,12 +172,27 @@ class MqttSubscriber:
                             ))
                             self.pipeline.metrics.update_queue_high_water_mark(self._message_queue.qsize())
                         except asyncio.QueueFull:
-                            logger.warning(
-                                "MQTT ingestion queue full (%d items); dropping message on '%s'. Suppressing PUBACK.",
-                                self._message_queue.maxsize, message.topic,
-                            )
-                            self.pipeline.metrics.record_rejected("QUEUE_FULL")
-                            self.pipeline.metrics.record_unacknowledged()
+                            # Apply bounded backpressure to allow worker to drain before dropping
+                            self.pipeline.metrics.record_backpressure()
+                            try:
+                                await asyncio.wait_for(
+                                    self._message_queue.put((
+                                        str(message.topic),
+                                        bytes(message.payload),
+                                        message.qos,
+                                        message.mid,
+                                        ack_closure,
+                                    )),
+                                    timeout=self.backpressure_timeout,
+                                )
+                                self.pipeline.metrics.update_queue_high_water_mark(self._message_queue.qsize())
+                            except asyncio.TimeoutError:
+                                logger.warning(
+                                    "MQTT ingestion queue saturated (%d items) after %.1fs timeout; suppressing PUBACK on '%s'.",
+                                    self._message_queue.maxsize, self.backpressure_timeout, message.topic,
+                                )
+                                self.pipeline.metrics.record_rejected("QUEUE_FULL")
+                                self.pipeline.metrics.record_unacknowledged()
 
             except asyncio.CancelledError:
                 break
