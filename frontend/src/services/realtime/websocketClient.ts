@@ -15,6 +15,8 @@ import {
 export interface WebSocketClientOptions {
   url?: string;
   token?: string;
+  ticket?: string;
+  getTicket?: () => Promise<string | null>;
   autoReconnect?: boolean;
   baseReconnectMs?: number;
   maxReconnectMs?: number;
@@ -26,6 +28,8 @@ export type StatusHandler = (status: RealtimeConnectionStatus) => void;
 export class SilentraWebSocketClient {
   private url: string;
   private token?: string;
+  private ticket?: string;
+  private getTicket?: () => Promise<string | null>;
   private autoReconnect: boolean;
   private baseReconnectMs: number;
   private maxReconnectMs: number;
@@ -45,6 +49,8 @@ export class SilentraWebSocketClient {
     const defaultProto = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     this.url = options.url || `${defaultProto}//${defaultHost}/api/v1/ws`;
     this.token = options.token;
+    this.ticket = options.ticket;
+    this.getTicket = options.getTicket;
     this.autoReconnect = options.autoReconnect ?? true;
     this.baseReconnectMs = options.baseReconnectMs ?? 1000;
     this.maxReconnectMs = options.maxReconnectMs ?? 30000;
@@ -54,7 +60,7 @@ export class SilentraWebSocketClient {
     return this.status;
   }
 
-  public connect(): void {
+  public async connect(): Promise<void> {
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
@@ -62,7 +68,20 @@ export class SilentraWebSocketClient {
     this.setStatus(this.reconnectAttempts > 0 ? 'RECONNECTING' : 'CONNECTING');
 
     const connectUrl = new URL(this.url, typeof window !== 'undefined' ? window.location.origin : 'http://localhost:8000');
-    if (this.token) {
+    
+    let resolvedTicket = this.ticket;
+    if (this.getTicket) {
+      try {
+        const t = await this.getTicket();
+        if (t) resolvedTicket = t;
+      } catch (err) {
+        console.warn('[SilentraWebSocket] Failed to resolve ticket:', err);
+      }
+    }
+
+    if (resolvedTicket) {
+      connectUrl.searchParams.set('ticket', resolvedTicket);
+    } else if (this.token) {
       connectUrl.searchParams.set('token', this.token);
     }
 
@@ -162,6 +181,10 @@ export class SilentraWebSocketClient {
   public onStatusChange(handler: StatusHandler): () => void {
     this.statusHandlers.add(handler);
     return () => this.statusHandlers.delete(handler);
+  }
+
+  public onStatus(handler: StatusHandler): () => void {
+    return this.onStatusChange(handler);
   }
 
   private dispatchEvent(event: RealtimeEventEnvelope): void {

@@ -4,6 +4,7 @@ SILENTRA — Root API v1 Router
 from fastapi import APIRouter
 from app.api.routes import (
     health,
+    auth,
     facilities,
     seats,
     devices,
@@ -19,6 +20,7 @@ api_router = APIRouter()
 
 # Mount all business domain route modules
 api_router.include_router(health.router)
+api_router.include_router(auth.router)
 api_router.include_router(facilities.router)
 api_router.include_router(seats.router)
 api_router.include_router(devices.router)

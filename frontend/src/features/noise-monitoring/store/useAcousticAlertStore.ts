@@ -22,6 +22,11 @@ import {
 import { InMemoryAlertRepository } from '../domain/inMemoryAlertRepository.ts';
 import { AcousticAlertEngine } from '../engine/acousticAlertEngine.ts';
 import { INITIAL_ZONE_ACOUSTIC_CONFIGS } from '../data/acousticZoneConfig.ts';
+import {
+  AlertCreatedPayload,
+  AlertUpdatedPayload,
+  AlertTransitionPayload,
+} from '../../../services/realtime/types.ts';
 
 export interface AlertSummaryMetrics {
   totalActive: number;
@@ -78,6 +83,11 @@ interface AcousticAlertState {
   simulateDemoAlert: (zoneId: string, severity: 'WARNING' | 'CRITICAL') => Promise<void>;
   simulateDemoRecovery: (zoneId: string) => Promise<void>;
   clearAllDemoAlerts: () => Promise<void>;
+
+  // Real-Time Event Handlers
+  handleRealtimeAlertCreated: (payload: AlertCreatedPayload, eventId: string, dataOrigin: string) => Promise<void>;
+  handleRealtimeAlertUpdated: (payload: AlertUpdatedPayload, eventId: string) => Promise<void>;
+  handleRealtimeAlertTransition: (payload: AlertTransitionPayload, eventId: string, eventType?: string) => Promise<void>;
 }
 
 // Global singleton repository and engine instance for frontend application lifecycle
@@ -498,6 +508,93 @@ export const useAcousticAlertStore = create<AcousticAlertState>((set, get) => {
       const { repository, engine, refreshAlerts } = get();
       repository.clear();
       engine.resetAll();
+      await refreshAlerts();
+    },
+
+    handleRealtimeAlertCreated: async (payload, eventId, dataOrigin) => {
+      const { repository, refreshAlerts } = get();
+      const existing = await repository.getAlertById(payload.alert_id);
+      if (existing) return;
+
+      const origin = (dataOrigin === 'HARDWARE' ? 'HARDWARE' : 'DEMO') as AcousticDataOrigin;
+      const severity = (payload.severity === 'CRITICAL' ? 'CRITICAL' : 'WARNING') as AlertSeverity;
+      const zoneId = payload.zone_id || 'zone-1a';
+      const config = INITIAL_ZONE_ACOUSTIC_CONFIGS[zoneId];
+      const thresholdDb = config ? (severity === 'CRITICAL' ? config.criticalThresholdDb : config.warningThresholdDb) : 55.0;
+
+      const alert: AcousticAlert = {
+        alertId: payload.alert_id,
+        eventId: eventId || payload.alert_id,
+        floorId: 'floor-1',
+        zoneId,
+        zoneCode: zoneId.toUpperCase(),
+        alertLevel: severity,
+        alertSeverity: severity,
+        lifecycleStatus: severity === 'CRITICAL' ? 'CRITICAL' : 'WARNING',
+        thresholdDb,
+        triggerThresholdDb: thresholdDb,
+        recoveryThresholdDb: thresholdDb - 3.0,
+        observedDb: thresholdDb + 2.0,
+        maxObservedDb: thresholdDb + 2.0,
+        startTimestamp: payload.created_at || new Date().toISOString(),
+        lastUpdateTimestamp: payload.created_at || new Date().toISOString(),
+        durationMs: 0,
+        cumulativeExceedanceDurationMs: 0,
+        recoveryDurationMs: 0,
+        dataOrigin: origin,
+        isVerifiedSpl: origin === 'HARDWARE',
+        calibrationStatus: origin === 'HARDWARE' ? 'FIELD_CALIBRATED' : 'SYNTHETIC',
+        measurementProvenance: {
+          dataOrigin: origin,
+          calibrationStatus: origin === 'HARDWARE' ? 'FIELD_CALIBRATED' : 'SYNTHETIC',
+          isVerifiedSpl: origin === 'HARDWARE',
+          sourceId: payload.device_id || null,
+        },
+        sourceIds: payload.device_id ? [payload.device_id] : [],
+        acknowledgementStatus: 'UNACKNOWLEDGED',
+        version: 1,
+        sequenceNumber: 1,
+        notes: payload.message,
+      };
+
+      try {
+        await repository.createAlert(alert);
+        await refreshAlerts();
+      } catch (err) {
+        console.warn('[useAcousticAlertStore] Error ingesting realtime alert creation:', err);
+      }
+    },
+
+    handleRealtimeAlertUpdated: async (payload, _eventId) => {
+      const { repository, refreshAlerts } = get();
+      const existing = await repository.getAlertById(payload.alert_id);
+      if (!existing) return;
+
+      const updated: AcousticAlert = {
+        ...existing,
+        lastUpdateTimestamp: payload.updated_at || new Date().toISOString(),
+        version: existing.version + 1,
+        sequenceNumber: existing.sequenceNumber + 1,
+        notes: payload.details ? `${existing.notes || ''} | ${payload.details}` : existing.notes,
+      };
+
+      try {
+        await repository.updateAlert(updated);
+        await refreshAlerts();
+      } catch (err) {
+        console.warn('[useAcousticAlertStore] Error updating realtime alert:', err);
+      }
+    },
+
+    handleRealtimeAlertTransition: async (payload, _eventId, eventType) => {
+      const { repository, refreshAlerts } = get();
+      const timestampMs = payload.timestamp ? new Date(payload.timestamp).getTime() : Date.now();
+      const action = (payload.action || (eventType === 'alert.acknowledged' ? 'ACKNOWLEDGE' : eventType === 'alert.resolved' ? 'RESOLVE' : '')).toUpperCase();
+      if (action === 'ACKNOWLEDGE') {
+        await repository.acknowledgeAlert(payload.alert_id, payload.operator || 'OPERATOR', payload.notes, timestampMs);
+      } else if (action === 'RESOLVE') {
+        await repository.resolveAlert(payload.alert_id, payload.notes || 'Resolved via realtime stream', timestampMs);
+      }
       await refreshAlerts();
     },
   };

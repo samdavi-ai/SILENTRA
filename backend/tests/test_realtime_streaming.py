@@ -429,6 +429,32 @@ async def test_broadcaster_subscription_filtering():
 
 # --- 4. WEBSOCKET ENDPOINT TESTS ---
 
+def test_websocket_ticket_auth_and_single_use():
+    """
+    Verifies that single-use tickets can authenticate WebSocket connections
+    and are burned immediately on read (preventing replay attacks).
+    """
+    with TestClient(app) as client:
+        # 1. Request ticket
+        res = client.post("/api/v1/auth/ws-ticket", headers={"Authorization": "Bearer test_librarian"})
+        assert res.status_code == 200
+        ticket_data = res.json()
+        assert "ticket" in ticket_data
+        ticket = ticket_data["ticket"]
+
+        # 2. Connect with ticket
+        with client.websocket_connect(f"/api/v1/ws?ticket={ticket}") as ws:
+            welcome = ws.receive_json()
+            assert welcome["type"] == "connected"
+            assert "client_id" in welcome
+
+        # 3. Replay with burned ticket must fail (code 4001)
+        with pytest.raises(WebSocketDisconnect) as excinfo:
+            with client.websocket_connect(f"/api/v1/ws?ticket={ticket}"):
+                pass
+        assert excinfo.value.code == 4001
+
+
 def test_websocket_authentication_rejected():
     """Verifies that WebSocket connection with invalid token is closed with code 4001."""
     with TestClient(app) as client:

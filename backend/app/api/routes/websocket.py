@@ -12,7 +12,7 @@ import uuid
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, HTTPException, status
 
 from app.core.logging import get_logger
-from app.api.deps_auth import authenticate_token
+from app.api.deps_auth import authenticate_token, consume_websocket_ticket
 from app.realtime.broadcaster import broadcaster
 from app.schemas.realtime_events import RealtimeEventEnvelope
 
@@ -23,30 +23,38 @@ router = APIRouter(tags=["Real-Time Streaming"])
 @router.websocket("/ws")
 async def websocket_endpoint(
     websocket: WebSocket,
+    ticket: Optional[str] = Query(default=None),
     token: Optional[str] = Query(default=None),
 ):
     """
     Authenticated WebSocket streaming endpoint.
     
-    Accepts authentication token via query parameter (?token=...) or Authorization header.
+    Accepts single-use ticket (?ticket=...), query parameter (?token=...), or Authorization header.
     Supports subscription management (subscribe/unsubscribe filters) and ping/pong.
     """
-    # 1. Authenticate connection
-    auth_header = websocket.headers.get("authorization")
-    raw_token = token
-    if not raw_token and auth_header:
-        raw_token = auth_header
+    # 1. Authenticate connection: Check single-use ticket first if provided
+    if ticket:
+        operator = consume_websocket_ticket(ticket)
+        if not operator:
+            logger.warning("WebSocket ticket invalid or expired: %s", ticket)
+            await websocket.close(code=4001, reason="Invalid or expired ticket")
+            return
+    else:
+        auth_header = websocket.headers.get("authorization")
+        raw_token = token
+        if not raw_token and auth_header:
+            raw_token = auth_header
 
-    try:
-        operator = authenticate_token(raw_token)
-    except HTTPException as exc:
-        logger.warning("WebSocket authentication rejected: %s", exc.detail)
-        await websocket.close(code=4001, reason="Unauthorized")
-        return
-    except Exception as exc:
-        logger.error("WebSocket auth unexpected error: %s", exc)
-        await websocket.close(code=4001, reason="Authentication failed")
-        return
+        try:
+            operator = authenticate_token(raw_token)
+        except HTTPException as exc:
+            logger.warning("WebSocket authentication rejected: %s", exc.detail)
+            await websocket.close(code=4001, reason="Unauthorized")
+            return
+        except Exception as exc:
+            logger.error("WebSocket auth unexpected error: %s", exc)
+            await websocket.close(code=4001, reason="Authentication failed")
+            return
 
     await websocket.accept()
     client_id = str(uuid.uuid4())

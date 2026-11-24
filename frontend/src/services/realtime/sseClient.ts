@@ -16,6 +16,8 @@ import { EventHandler, StatusHandler } from './websocketClient';
 export interface SseClientOptions {
   url?: string;
   token?: string;
+  ticket?: string;
+  getTicket?: () => Promise<string | null>;
   filters?: SubscriptionFilters;
   lastEventId?: string;
 }
@@ -23,6 +25,8 @@ export interface SseClientOptions {
 export class SilentraSseClient {
   private url: string;
   private token?: string;
+  private ticket?: string;
+  private getTicket?: () => Promise<string | null>;
   private filters: SubscriptionFilters;
   private lastEventId?: string;
   private eventSource: EventSource | null = null;
@@ -37,6 +41,8 @@ export class SilentraSseClient {
     const defaultProto = typeof window !== 'undefined' ? window.location.protocol : 'http:';
     this.url = options.url || `${defaultProto}//${defaultHost}/api/v1/events/stream`;
     this.token = options.token;
+    this.ticket = options.ticket;
+    this.getTicket = options.getTicket;
     this.filters = options.filters || {};
     this.lastEventId = options.lastEventId;
   }
@@ -49,13 +55,26 @@ export class SilentraSseClient {
     return this.lastEventId;
   }
 
-  public connect(): void {
+  public async connect(): Promise<void> {
     if (this.eventSource) return;
 
     this.setStatus('CONNECTING');
 
     const connectUrl = new URL(this.url, typeof window !== 'undefined' ? window.location.origin : 'http://localhost:8000');
-    if (this.token) {
+    
+    let resolvedTicket = this.ticket;
+    if (this.getTicket) {
+      try {
+        const t = await this.getTicket();
+        if (t) resolvedTicket = t;
+      } catch (err) {
+        console.warn('[SilentraSSE] Failed to resolve ticket:', err);
+      }
+    }
+
+    if (resolvedTicket) {
+      connectUrl.searchParams.set('ticket', resolvedTicket);
+    } else if (this.token) {
       connectUrl.searchParams.set('token', this.token);
     }
     if (this.lastEventId) {
@@ -120,9 +139,21 @@ export class SilentraSseClient {
     return () => this.anyHandlers.delete(handler);
   }
 
+  public updateFilters(filters: SubscriptionFilters): void {
+    this.filters = { ...filters };
+    if (this.eventSource) {
+      this.disconnect();
+      this.connect();
+    }
+  }
+
   public onStatusChange(handler: StatusHandler): () => void {
     this.statusHandlers.add(handler);
     return () => this.statusHandlers.delete(handler);
+  }
+
+  public onStatus(handler: StatusHandler): () => void {
+    return this.onStatusChange(handler);
   }
 
   private dispatchEvent(event: RealtimeEventEnvelope): void {

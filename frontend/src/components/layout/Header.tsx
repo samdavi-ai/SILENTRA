@@ -5,7 +5,8 @@ import {
   Activity, 
   Clock, 
   RefreshCw, 
-  Wifi
+  Wifi,
+  Radio
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
@@ -13,6 +14,8 @@ export const Header: React.FC = () => {
     isBrokerConnected, 
     isEsp32Online, 
     appMode, 
+    streamingStatus,
+    activeStreamProtocol,
     refreshData 
   } = useLibraryStore();
 
@@ -73,6 +76,39 @@ export const Header: React.FC = () => {
 
         {/* CENTER: Connectivity Indicators & Operation Mode */}
         <div className="hidden lg:flex items-center gap-3 border-x border-surface-border px-4 py-1">
+          {/* Real-Time Telemetry Stream Status */}
+          <div className="flex items-center gap-1.5 text-xs" title="Frontend-to-backend real-time telemetry streaming link">
+            <Radio 
+              className={`w-3.5 h-3.5 ${
+                streamingStatus === 'CONNECTED' 
+                  ? 'text-status-available animate-pulse' 
+                  : streamingStatus === 'CONNECTING' || streamingStatus === 'RECONNECTING'
+                  ? 'text-amber-500 animate-pulse'
+                  : streamingStatus === 'DEGRADED'
+                  ? 'text-orange-500'
+                  : 'text-status-offline'
+              }`} 
+            />
+            <span className="text-surface-charcoal/70">Stream:</span>
+            <span className="text-surface-charcoal font-semibold flex items-center gap-1">
+              {streamingStatus === 'CONNECTED' && (
+                <>
+                  <span className="text-forest">Live</span>
+                  <span className="text-[9px] font-mono font-bold uppercase px-1 py-0.2 rounded bg-forest/10 text-forest border border-forest/20">
+                    {activeStreamProtocol === 'SSE' ? 'SSE' : 'WS'}
+                  </span>
+                </>
+              )}
+              {streamingStatus === 'CONNECTING' && <span className="text-amber-600">Connecting...</span>}
+              {streamingStatus === 'RECONNECTING' && <span className="text-amber-600">Reconnecting...</span>}
+              {streamingStatus === 'DISCONNECTED' && <span className="text-surface-charcoal/60">Offline</span>}
+              {streamingStatus === 'DEGRADED' && <span className="text-orange-600">Degraded</span>}
+              {streamingStatus === 'AUTH_REQUIRED' && <span className="text-rose-600">Auth Required</span>}
+            </span>
+          </div>
+
+          <span className="text-surface-border text-xs">|</span>
+
           {/* MQTT Broker Status */}
           <div className="flex items-center gap-1.5 text-xs">
             <span 

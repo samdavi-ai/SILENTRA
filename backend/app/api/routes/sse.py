@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.api.deps import get_db
-from app.api.deps_auth import authenticate_token
+from app.api.deps_auth import authenticate_token, consume_websocket_ticket
 from app.models.outbox import OutboxEvent
 from app.realtime.broadcaster import broadcaster
 from app.schemas.realtime_events import RealtimeEventEnvelope
@@ -28,6 +28,7 @@ router = APIRouter(tags=["Real-Time Streaming"])
 @router.get("/events/stream", summary="Server-Sent Events Telemetry Stream")
 async def sse_event_stream(
     request: Request,
+    ticket: Optional[str] = Query(default=None),
     token: Optional[str] = Query(default=None),
     authorization: Optional[str] = Header(default=None),
     last_event_id_header: Optional[str] = Header(default=None, alias="Last-Event-ID"),
@@ -44,13 +45,22 @@ async def sse_event_stream(
     Server-Sent Events endpoint delivering real-time telemetry updates.
     
     Features:
-    - Token authentication via Authorization header or ?token query param.
+    - Ticket authentication via ?ticket= or Token via Authorization header / ?token query param.
     - Durable replay recovery via Last-Event-ID header or ?last_event_id query param.
     - Subscription filtering by event_types, floor_id, zone_id, seat_id, and device_code.
     - Periodic heartbeat ping comments (: ping) to maintain firewall/proxy traversal.
     """
-    raw_token = token or authorization
-    operator = authenticate_token(raw_token)
+    if ticket:
+        operator = consume_websocket_ticket(ticket)
+        if not operator:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"code": "INVALID_TICKET", "message": "Ticket is invalid or expired"},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    else:
+        raw_token = token or authorization
+        operator = authenticate_token(raw_token)
 
     last_event_id = last_event_id_header or last_event_id_query
 
