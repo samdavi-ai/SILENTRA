@@ -7,6 +7,7 @@ from typing import Optional, List
 from fastapi import APIRouter, Depends, Query, Path
 
 from app.api.deps import get_acoustic_service
+from app.core.rbac import require_permission, Permission
 from app.schemas.common import PaginatedResponse, PaginationMeta
 from app.schemas.acoustic import (
     NoiseReadingRead,
@@ -16,7 +17,7 @@ from app.schemas.acoustic import (
 from app.schemas.enums import AcousticDataOrigin, CalibrationStatus
 from app.services.acoustic_service import AcousticService
 
-router = APIRouter(tags=["Acoustics"])
+router = APIRouter(tags=["Acoustics"], dependencies=[Depends(require_permission(Permission.ALERT_VIEW))])
 
 
 @router.get("/acoustics/readings", response_model=PaginatedResponse[NoiseReadingRead])

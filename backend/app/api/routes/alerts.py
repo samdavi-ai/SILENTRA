@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Path, status
 
 from app.api.deps import get_alert_service
 from app.api.deps_auth import get_current_operator, OperatorContext
+from app.core.rbac import require_permission, Permission
 from app.schemas.common import PaginatedResponse, PaginationMeta
 from app.schemas.alert import (
     AlertRead,
@@ -23,7 +24,7 @@ from app.schemas.enums import (
 )
 from app.services.alert_service import AlertService
 
-router = APIRouter(tags=["Alerts"])
+router = APIRouter(tags=["Alerts"], dependencies=[Depends(require_permission(Permission.ALERT_VIEW))])
 
 
 @router.get("/alerts", response_model=PaginatedResponse[AlertRead])
@@ -98,7 +99,7 @@ async def list_alert_transitions(
 async def acknowledge_alert(
     payload: AlertAcknowledgeRequest,
     alert_id: uuid.UUID = Path(..., description="Target alert UUID"),
-    operator: OperatorContext = Depends(get_current_operator),
+    operator: OperatorContext = Depends(require_permission(Permission.ALERT_ACKNOWLEDGE)),
     service: AlertService = Depends(get_alert_service),
 ):
     """
@@ -124,7 +125,7 @@ async def acknowledge_alert(
 async def resolve_alert(
     payload: AlertResolveRequest,
     alert_id: uuid.UUID = Path(..., description="Target alert UUID"),
-    operator: OperatorContext = Depends(get_current_operator),
+    operator: OperatorContext = Depends(require_permission(Permission.ALERT_RESOLVE)),
     service: AlertService = Depends(get_alert_service),
 ):
     """

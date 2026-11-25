@@ -79,23 +79,28 @@ async def seed_database(session: AsyncSession) -> Dict[str, int]:
                 session.add(user)
                 created_counts["users"] += 1
     else:
-        # Development / Testing environment
-        librarian_email = "librarian@silentra.local"
-        existing_user = (await session.execute(
-            select(User).where(User.email == librarian_email)
-        )).scalar_one_or_none()
+        # Development / Testing environment: seed deterministic accounts across all 4 RBAC roles
+        dev_users = [
+            ("admin@silentra.local", os.environ.get("DEV_ADMIN_PASSWORD", "silentra_admin_dev_password"), "System Administrator", UserRole.ADMIN),
+            ("librarian@silentra.local", os.environ.get("DEV_LIBRARIAN_PASSWORD", "silentra_dev_password_insecure"), "Lead Librarian", UserRole.LIBRARIAN),
+            ("operator@silentra.local", os.environ.get("DEV_OPERATOR_PASSWORD", "silentra_operator_dev_password"), "Shift Operator", UserRole.OPERATOR),
+            ("viewer@silentra.local", os.environ.get("DEV_VIEWER_PASSWORD", "silentra_viewer_dev_password"), "Guest Viewer", UserRole.VIEWER),
+        ]
+        for email, pwd, name, role in dev_users:
+            existing_user = (await session.execute(
+                select(User).where(User.email == email)
+            )).scalar_one_or_none()
 
-        if not existing_user:
-            dev_password = os.environ.get("DEV_LIBRARIAN_PASSWORD", "silentra_dev_password_insecure")
-            user = User(
-                email=librarian_email,
-                hashed_password=get_password_hash(dev_password),
-                full_name="Lead Librarian",
-                role=UserRole.LIBRARIAN,
-                is_active=True,
-            )
-            session.add(user)
-            created_counts["users"] += 1
+            if not existing_user:
+                user = User(
+                    email=email,
+                    hashed_password=get_password_hash(pwd),
+                    full_name=name,
+                    role=role,
+                    is_active=True,
+                )
+                session.add(user)
+                created_counts["users"] += 1
 
     # 2. Seed Floors
     floor_configs = [

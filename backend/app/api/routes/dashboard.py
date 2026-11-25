@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, Path
 
 from app.api.deps import get_dashboard_service
+from app.core.rbac import require_permission, Permission
 from app.schemas.dashboard import (
     DashboardOverviewResponse,
     FloorDashboardResponse,
@@ -12,7 +13,7 @@ from app.schemas.dashboard import (
 )
 from app.services.dashboard_service import DashboardService
 
-router = APIRouter(tags=["Dashboard"])
+router = APIRouter(tags=["Dashboard"], dependencies=[Depends(require_permission(Permission.OCCUPANCY_VIEW))])
 
 
 @router.get("/dashboard/overview", response_model=DashboardOverviewResponse)

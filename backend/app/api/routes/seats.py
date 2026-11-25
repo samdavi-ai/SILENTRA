@@ -6,12 +6,13 @@ from typing import Optional, List
 from fastapi import APIRouter, Depends, Query, Path
 
 from app.api.deps import get_seat_service
+from app.core.rbac import require_permission, Permission
 from app.schemas.common import PaginatedResponse, PaginationMeta
 from app.schemas.seat import SeatRead, SeatDetail, SeatAllocationRead
 from app.schemas.enums import DataOrigin, SeatStatus
 from app.services.seat_service import SeatService
 
-router = APIRouter(tags=["Seats"])
+router = APIRouter(tags=["Seats"], dependencies=[Depends(require_permission(Permission.SEAT_VIEW))])
 
 
 @router.get("/seats", response_model=PaginatedResponse[SeatRead])

@@ -12,6 +12,13 @@ from app.services.occupancy_service import OccupancyService
 from app.services.acoustic_service import AcousticService
 from app.services.alert_service import AlertService
 from app.services.dashboard_service import DashboardService
+from app.services.device_provisioning_service import DeviceProvisioningService
+
+_global_provisioning_service = DeviceProvisioningService()
+
+
+def get_provisioning_service() -> DeviceProvisioningService:
+    return _global_provisioning_service
 
 
 def get_facility_service(session: AsyncSession = Depends(get_db)) -> FacilityService:

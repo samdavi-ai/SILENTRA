@@ -7,6 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_occupancy_service
+from app.core.rbac import require_permission, Permission
 from app.schemas.common import PaginatedResponse, PaginationMeta
 from app.schemas.occupancy import (
     OccupancyEventRead,
@@ -17,7 +18,7 @@ from app.schemas.occupancy import (
 from app.schemas.enums import GateDirection
 from app.services.occupancy_service import OccupancyService
 
-router = APIRouter(tags=["Occupancy & Gate Telemetry"])
+router = APIRouter(tags=["Occupancy & Gate Telemetry"], dependencies=[Depends(require_permission(Permission.OCCUPANCY_VIEW))])
 
 
 @router.get("/occupancy/events", response_model=PaginatedResponse[OccupancyEventRead])

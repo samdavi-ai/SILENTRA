@@ -88,8 +88,8 @@ def test_password_hashing_security():
     plain = "SuperSecureLibrarianPass2026!"
     hashed = get_password_hash(plain)
 
-    # 1. Hashing format verification
-    assert hashed.startswith("scrypt$16384$8$1$")
+    # 1. Hashing format verification (Phase 5.5 upgraded to OWASP N=65536)
+    assert hashed.startswith("scrypt$65536$8$1$")
     assert plain not in hashed
 
     # 2. Verification correctness

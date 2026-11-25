@@ -37,9 +37,9 @@ async def test_seed_database_idempotency_and_seat_partitioning(seed_session: Asy
     Test 2: Second seed execution is completely idempotent (0 created).
     Test 3: Hardware vs DEMO seat tagging strictly adheres to specification.
     """
-    # First seed run
+    # First seed run (Phase 5.5 seeds deterministic accounts across 4 RBAC roles)
     counts_run1 = await seed_database(seed_session)
-    assert counts_run1["users"] == 1
+    assert counts_run1["users"] == 4
     assert counts_run1["floors"] == 3
     assert counts_run1["zones"] == 3
     assert counts_run1["devices"] == 1

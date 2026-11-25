@@ -7,6 +7,7 @@ from enum import Enum
 class UserRole(str, Enum):
     ADMIN = "ADMIN"
     LIBRARIAN = "LIBRARIAN"
+    OPERATOR = "OPERATOR"
     VIEWER = "VIEWER"
 
 

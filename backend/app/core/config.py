@@ -5,7 +5,7 @@ import json
 import re
 from enum import Enum
 from typing import List, Union
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -88,6 +88,20 @@ class Settings(BaseSettings):
         elif isinstance(v, list):
             return v
         return []
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        if self.ENVIRONMENT.lower() == "production":
+            if (
+                not self.SECRET_KEY
+                or len(self.SECRET_KEY) < 32
+                or self.SECRET_KEY.startswith("silentra_dev")
+            ):
+                raise ValueError(
+                    "Production security failure: Insecure or default SECRET_KEY detected. "
+                    "Production deployment requires a cryptographically strong SECRET_KEY with at least 32 characters."
+                )
+        return self
 
     @property
     def effective_db_url(self) -> str:

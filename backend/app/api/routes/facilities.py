@@ -6,11 +6,12 @@ from typing import List
 from fastapi import APIRouter, Depends, Query, Path
 
 from app.api.deps import get_facility_service
+from app.core.rbac import require_permission, Permission
 from app.schemas.common import PaginatedResponse, PaginationMeta
 from app.schemas.facility import FloorRead, FloorDetail, ZoneRead
 from app.services.facility_service import FacilityService
 
-router = APIRouter(tags=["Facilities"])
+router = APIRouter(tags=["Facilities"], dependencies=[Depends(require_permission(Permission.FACILITY_VIEW))])
 
 
 @router.get("/floors", response_model=PaginatedResponse[FloorRead])
