@@ -1,0 +1,194 @@
+version: '3.8'
+
+# ==============================================================================
+# SILENTRA Production Docker Compose Orchestration
+#
+# Production Security & Architecture Rules:
+# 1. PostgreSQL and Redis have NO published ports to host (backend-net isolation).
+# 2. Mosquitto exposes TLS port 8883 for physical/synthetic sensors.
+# 3. Frontend unprivileged NGINX (UID 101) serves SPA on port 80/443 and proxies API/WS.
+# 4. Backend runs as unprivileged user (UID 10001 silentra) with fail-closed secrets.
+# 5. Distributed rate limiting via Redis with graceful fallback.
+# ==============================================================================
+
+services:
+  # ==============================================================================
+  # Database: PostgreSQL 16 (Production Relational Storage)
+  # ==============================================================================
+  db:
+    image: postgres:16-alpine
+    container_name: silentra_prod_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-silentra_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Production requires POSTGRES_PASSWORD to be set}
+      POSTGRES_DB: ${POSTGRES_DB:-silentra_db}
+    # No exposed host ports in production (isolated internal network)
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-silentra_user} -d ${POSTGRES_DB:-silentra_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2048M
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    networks:
+      - silentra_backend_net
+
+  # ==============================================================================
+  # Distributed Cache & Rate Limiting: Redis 7
+  # ==============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: silentra_prod_redis
+    restart: unless-stopped
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+    networks:
+      - silentra_backend_net
+
+  # ==============================================================================
+  # Message Broker: Eclipse Mosquitto 2.0 (MQTT Telemetry Bus)
+  # ==============================================================================
+  mqtt:
+    image: eclipse-mosquitto:2.0
+    container_name: silentra_prod_mqtt
+    restart: unless-stopped
+    ports:
+      - "${MQTT_TLS_PORT:-8883}:8883"   # Encrypted MQTTS for external ESP32 sensor telemetry
+    volumes:
+      - ./deploy/mosquitto/config:/mosquitto/config:ro
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 1883 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+    networks:
+      - silentra_mqtt_net
+      - silentra_backend_net
+
+  # ==============================================================================
+  # Backend API & Workers: FastAPI + Ingestion + Outbox Dispatcher
+  # ==============================================================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: silentra_prod_backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      mqtt:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=false
+      - SECRET_KEY=${SECRET_KEY:?Production requires cryptographically strong SECRET_KEY (min 32 chars)}
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-silentra_user}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-silentra_db}
+      - MQTT_BROKER_HOST=mqtt
+      - MQTT_BROKER_PORT=1883
+      - MQTT_USERNAME=${MQTT_BACKEND_USERNAME:-silentra_backend_srv}
+      - MQTT_PASSWORD=${MQTT_BACKEND_PASSWORD:-}
+      - ENABLE_MQTT_SUBSCRIBER=true
+      - USE_SQLITE_FALLBACK=false
+      - REDIS_URL=redis://redis:6379/0
+      - REDIS_RATE_LIMIT_ENABLED=true
+      - REDIS_FAIL_CLOSED_AUTH=true
+      - BACKEND_CORS_ORIGINS=${BACKEND_CORS_ORIGINS:-["http://localhost", "https://localhost"]}
+    # No exposed host ports in production (all access through frontend reverse proxy)
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2048M
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    networks:
+      - silentra_backend_net
+      - silentra_mqtt_net
+
+  # ==============================================================================
+  # Frontend & Reverse Proxy: NGINX Unprivileged + SPA
+  # ==============================================================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: silentra_prod_frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${HTTP_PORT:-80}:8080"
+      - "${HTTPS_PORT:-443}:8443"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+    networks:
+      - silentra_frontend_net
+      - silentra_backend_net
+
+volumes:
+  pgdata:
+    name: silentra_prod_pgdata
+  mosquitto_data:
+    name: silentra_prod_mosquitto_data
+  mosquitto_log:
+    name: silentra_prod_mosquitto_log
+  redis_data:
+    name: silentra_prod_redis_data
+
+networks:
+  silentra_frontend_net:
+    name: silentra_frontend_net
+    driver: bridge
+  silentra_backend_net:
+    name: silentra_backend_net
+    driver: bridge
+    internal: true
+  silentra_mqtt_net:
+    name: silentra_mqtt_net
+    driver: bridge

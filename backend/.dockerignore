@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.coverage
+htmlcov/
+silentra_dev.db*
+*.log
+tests/
+.git/
+.gitignore
+.vscode/
+.idea/
+.DS_Store

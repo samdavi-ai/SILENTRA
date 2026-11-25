@@ -69,6 +69,11 @@ class Settings(BaseSettings):
     MQTT_TOPIC_PREFIX: str = "silentra"
     ENABLE_MQTT_SUBSCRIBER: bool = False
 
+    # Distributed Cache & Rate Limiting (Redis)
+    REDIS_URL: Union[str, None] = None
+    REDIS_RATE_LIMIT_ENABLED: bool = False
+    REDIS_FAIL_CLOSED_AUTH: bool = False
+
     # Library Sensor Defaults
     PROTOTYPE_DEVICE_ID: str = "ESP32-DEV-PROTOTYPE-01"
     NOISE_THRESHOLD_DB_SPL: float = 65.0

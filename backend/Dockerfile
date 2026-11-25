@@ -20,10 +20,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /root/.local /root/.local
-ENV PATH=/root/.local/bin:$PATH
+# Create unprivileged non-root system group and user (UID 10001)
+RUN groupadd -g 10001 silentra && \
+    useradd -u 10001 -g silentra -s /bin/bash -m silentra
 
-COPY . .
+# Copy installed Python packages to silentra user directory
+COPY --from=builder /root/.local /home/silentra/.local
+RUN chown -R silentra:silentra /home/silentra/.local
+
+ENV PATH=/home/silentra/.local/bin:$PATH
+ENV PYTHONUNBUFFERED=1
+
+COPY --chown=silentra:silentra . .
+
+USER 10001
 
 EXPOSE 8000
 

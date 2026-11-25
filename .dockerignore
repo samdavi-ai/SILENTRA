@@ -1,0 +1,12 @@
+.git/
+.gitignore
+backend/.venv/
+backend/__pycache__/
+frontend/node_modules/
+frontend/dist/
+docs/
+*.md
+silentra_dev.db*
+*.log
+.vscode/
+.idea/
