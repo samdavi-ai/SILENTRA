@@ -72,6 +72,7 @@ services:
     image: eclipse-mosquitto:2.0
     container_name: silentra_prod_mqtt
     restart: unless-stopped
+    command: mosquitto -c /mosquitto/config/mosquitto.prod.conf
     ports:
       - "${MQTT_TLS_PORT:-8883}:8883"   # Encrypted MQTTS for external ESP32 sensor telemetry
     volumes:
