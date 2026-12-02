@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1380" viewBox="0 0 1800 1380" role="img" aria-labelledby="title desc">
+<title id="title">SILENTRA ESP32 complete bench wiring diagram</title>
+<desc id="desc">Wired bench diagram for ESP32 DevKit V1, two KW11-3Z switches, two IR receiver channels, two HW-484 sound detector boards, 16x2 I2C LCD, LEDs and transistor-driven buzzer.</desc>
+<defs>
+ <linearGradient id="header" x2="1" y2="1"><stop stop-color="#173d30"/><stop offset="1" stop-color="#28654d"/></linearGradient>
+ <filter id="shadow" x="-15%" y="-15%" width="130%" height="130%"><feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#173d30" flood-opacity=".12"/></filter>
+ <style>
+  text{font-family:Inter,Arial,sans-serif;fill:#202b25}.h1{fill:white;font-size:32px;font-weight:750}.sub{fill:#e5f0e9;font-size:17px}.head{font-size:22px;font-weight:750;fill:#173d30}.label{font-size:16px;font-weight:650}.small{font-size:14px}.tiny{font-size:12px}.pin{font-size:14px;font-weight:750;fill:white}.white{fill:white}.muted{fill:#59685e}.card{fill:#fff;stroke:#cfdbd2;stroke-width:1.5}.wire{fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.tag{font-size:13px;font-weight:750}.mono{font-family:ui-monospace,Consolas,monospace;font-weight:700}
+ </style>
+</defs>
+<rect width="1800" height="1380" fill="#f3f7f4"/>
+<rect width="1800" height="105" fill="url(#header)"/>
+<text x="900" y="44" text-anchor="middle" class="h1">SILENTRA · ESP32 DEVKIT V1 · COMPLETE BENCH WIRING</text>
+<text x="900" y="76" text-anchor="middle" class="sub">Two HW-484 sound modules · 16×2 I²C LCD · two seat switches · two IR beams · status LEDs · buzzer</text>
+<rect x="34" y="120" width="1732" height="60" rx="13" fill="#fff1d4" stroke="#e4b752" stroke-width="1.5"/>
+<text x="58" y="157" class="label" fill="#704b0b">PROPOSED WIRING — confirm every module’s printed pin labels and voltage ratings before connecting power.</text>
+
+<!-- left component cards -->
+<g filter="url(#shadow)"><rect x="34" y="205" width="430" height="116" rx="15" class="card"/></g>
+<text x="58" y="238" class="head">Seat switch 1 · KW11-3Z</text><text x="58" y="270" class="label">NO → GPIO14</text><text x="58" y="296" class="small">COM → GND · NC unused · INPUT_PULLUP</text>
+<path d="M464 270 H560 V380 H620" class="wire" stroke="#278653"/><text x="480" y="258" class="tag" fill="#278653">NO</text>
+
+<g filter="url(#shadow)"><rect x="34" y="340" width="430" height="116" rx="15" class="card"/></g>
+<text x="58" y="373" class="head">IR beam A · receiver output</text><text x="58" y="405" class="label">OUT → GPIO32</text><text x="58" y="431" class="small">VCC per module rating · GND common</text>
+<path d="M464 405 H545 V420 H620" class="wire" stroke="#d69a1e"/><text x="480" y="393" class="tag" fill="#a87610">OUT</text>
+
+<g filter="url(#shadow)"><rect x="34" y="475" width="430" height="116" rx="15" class="card"/></g>
+<text x="58" y="508" class="head">IR beam B · receiver output</text><text x="58" y="540" class="label">OUT → GPIO33</text><text x="58" y="566" class="small">VCC per module rating · GND common</text>
+<path d="M464 540 H530 V460 H620" class="wire" stroke="#efbd48"/><text x="480" y="528" class="tag" fill="#a87610">OUT</text>
+
+<g filter="url(#shadow)"><rect x="34" y="610" width="430" height="126" rx="15" class="card"/></g>
+<text x="58" y="643" class="head">Seat switch 2 · KW11-3Z</text><text x="58" y="675" class="label">NO → GPIO27</text><text x="58" y="703" class="small">COM → GND · NC unused · INPUT_PULLUP</text>
+<path d="M464 675 H515 V500 H620" class="wire" stroke="#59a673"/><text x="480" y="663" class="tag" fill="#278653">NO</text>
+
+<g filter="url(#shadow)"><rect x="34" y="755" width="430" height="126" rx="15" class="card"/></g>
+<text x="58" y="788" class="head">HW-484 v0.2 · microphone 1</text><text x="58" y="820" class="label">AO → GPIO34 · ADC1</text><text x="58" y="848" class="small">VCC → 3V3 if rated · GND common · DO unused</text>
+<path d="M464 820 H500 V540 H620" class="wire" stroke="#7954a3"/><text x="480" y="808" class="tag" fill="#7954a3">AO</text>
+
+<g filter="url(#shadow)"><rect x="34" y="900" width="430" height="126" rx="15" class="card"/></g>
+<text x="58" y="933" class="head">HW-484 v0.2 · microphone 2</text><text x="58" y="965" class="label">AO → GPIO35 · ADC1</text><text x="58" y="993" class="small">VCC → 3V3 if rated · GND common · DO unused</text>
+<path d="M464 965 H485 V580 H620" class="wire" stroke="#a37bc9"/><text x="480" y="953" class="tag" fill="#7954a3">AO</text>
+
+<!-- board body -->
+<g filter="url(#shadow)"><rect x="620" y="205" width="560" height="820" rx="25" fill="#17211e" stroke="#0c1511" stroke-width="3"/></g>
+<rect x="660" y="225" width="480" height="68" rx="12" fill="#245b45"/>
+<text x="900" y="254" text-anchor="middle" class="white" font-size="21" font-weight="750">ESP32 DevKit V1 · ESP-WROOM-32</text>
+<text x="900" y="278" text-anchor="middle" class="white small">USB powers the board for bench testing</text>
+<rect x="760" y="355" width="280" height="370" rx="18" fill="#283b33" stroke="#748b7e" stroke-width="2"/>
+<rect x="795" y="400" width="210" height="235" rx="14" fill="#b9c9c0"/>
+<rect x="818" y="424" width="164" height="184" rx="9" fill="#17211e"/>
+<text x="900" y="500" text-anchor="middle" class="white" font-size="24" font-weight="750">ESP32</text><text x="900" y="532" text-anchor="middle" class="white small">Wi-Fi / Bluetooth</text><text x="900" y="560" text-anchor="middle" class="white tiny">WROOM module</text>
+<rect x="854" y="785" width="92" height="46" rx="9" fill="#aebdb4"/><text x="900" y="860" text-anchor="middle" class="white small">USB power input</text>
+<!-- left GPIO labels -->
+<g>
+ <rect x="598" y="368" width="22" height="24" rx="4" fill="#278653"/><text x="609" y="385" text-anchor="middle" class="tiny white">14</text><text x="632" y="385" class="pin">GPIO14</text>
+ <rect x="598" y="408" width="22" height="24" rx="4" fill="#d69a1e"/><text x="609" y="425" text-anchor="middle" class="tiny white">32</text><text x="632" y="425" class="pin">GPIO32</text>
+ <rect x="598" y="448" width="22" height="24" rx="4" fill="#efbd48"/><text x="609" y="465" text-anchor="middle" class="tiny white">33</text><text x="632" y="465" class="pin">GPIO33</text>
+ <rect x="598" y="488" width="22" height="24" rx="4" fill="#59a673"/><text x="609" y="505" text-anchor="middle" class="tiny white">27</text><text x="632" y="505" class="pin">GPIO27</text>
+ <rect x="598" y="528" width="22" height="24" rx="4" fill="#7954a3"/><text x="609" y="545" text-anchor="middle" class="tiny white">34</text><text x="632" y="545" class="pin">GPIO34 · ADC1</text>
+ <rect x="598" y="568" width="22" height="24" rx="4" fill="#a37bc9"/><text x="609" y="585" text-anchor="middle" class="tiny white">35</text><text x="632" y="585" class="pin">GPIO35 · ADC1</text>
+</g>
+<!-- right GPIO labels and peripheral wires -->
+<g>
+ <text x="1038" y="385" class="pin">GPIO21</text><rect x="1158" y="368" width="22" height="24" rx="4" fill="#2878b8"/><text x="1169" y="385" text-anchor="middle" class="tiny white">21</text>
+ <text x="1038" y="425" class="pin">GPIO22</text><rect x="1158" y="408" width="22" height="24" rx="4" fill="#3a95d2"/><text x="1169" y="425" text-anchor="middle" class="tiny white">22</text>
+ <text x="1038" y="465" class="pin">GPIO16</text><rect x="1158" y="448" width="22" height="24" rx="4" fill="#e14545"/><text x="1169" y="465" text-anchor="middle" class="tiny white">16</text>
+ <text x="1038" y="505" class="pin">GPIO17</text><rect x="1158" y="488" width="22" height="24" rx="4" fill="#42a86c"/><text x="1169" y="505" text-anchor="middle" class="tiny white">17</text>
+ <text x="1038" y="545" class="pin">GPIO26</text><rect x="1158" y="528" width="22" height="24" rx="4" fill="#df7a2e"/><text x="1169" y="545" text-anchor="middle" class="tiny white">26</text>
+ <text x="1038" y="585" class="pin">3V3</text><rect x="1158" y="568" width="22" height="24" rx="4" fill="#d84b4b"/><text x="1169" y="585" text-anchor="middle" class="tiny white">3V3</text>
+ <text x="1038" y="625" class="pin">GND</text><rect x="1158" y="608" width="22" height="24" rx="4" fill="#343d38"/><text x="1169" y="625" text-anchor="middle" class="tiny white">G</text>
+</g>
+
+<!-- right cards -->
+<g filter="url(#shadow)"><rect x="1320" y="205" width="446" height="220" rx="15" class="card"/></g>
+<text x="1345" y="239" class="head">16×2 LCD · I²C backpack</text>
+<text x="1345" y="273" class="label">SDA → GPIO21 · SCL → GPIO22</text><text x="1345" y="303" class="label">VCC → 3V3 only if LCD + backpack are rated</text>
+<text x="1345" y="334" class="small">GND → common ESP32 GND</text><text x="1345" y="365" class="small" font-weight="700" fill="#9b4b20">If the backpack needs 5V: do not connect it directly</text>
+<text x="1345" y="389" class="small" font-weight="700" fill="#9b4b20">to ESP32 I²C without level shifting.</text>
+<path d="M1180 380 H1230 V273 H1320" class="wire" stroke="#2878b8"/><path d="M1180 420 H1250 V303 H1320" class="wire" stroke="#3a95d2"/>
+
+<g filter="url(#shadow)"><rect x="1320" y="445" width="446" height="170" rx="15" class="card"/></g>
+<text x="1345" y="479" class="head">Status LEDs</text>
+<text x="1345" y="513" class="label">GPIO16 → 220–330 Ω → red LED → GND</text>
+<text x="1345" y="543" class="label">GPIO17 → 220–330 Ω → green LED → GND</text>
+<text x="1345" y="577" class="small">One series resistor per LED; observe polarity.</text>
+<path d="M1180 460 H1280 V513 H1320" class="wire" stroke="#e14545"/><path d="M1180 500 H1295 V543 H1320" class="wire" stroke="#42a86c"/>
+
+<g filter="url(#shadow)"><rect x="1320" y="635" width="446" height="190" rx="15" class="card"/></g>
+<text x="1345" y="669" class="head">Buzzer · transistor driver</text>
+<text x="1345" y="703" class="label">GPIO26 → 1 kΩ → NPN base</text><text x="1345" y="731" class="small">Emitter → GND · collector → buzzer −</text>
+<text x="1345" y="758" class="small">Buzzer + → its rated supply; common GND.</text><text x="1345" y="786" class="small">Add diode only for inductive buzzer; verify transistor pinout.</text>
+<path d="M1180 540 H1270 V703 H1320" class="wire" stroke="#df7a2e"/>
+
+<!-- bottom explanation boxes -->
+<rect x="34" y="1110" width="840" height="224" rx="16" fill="#fff" stroke="#cfdbd2" stroke-width="1.5"/>
+<text x="60" y="1148" class="head">Bench setup &amp; signal rules</text>
+<text x="60" y="1182" class="label">• Power ESP32 through USB; connect every GND to the common GND.</text>
+<text x="60" y="1212" class="label">• ESP32 3V3 → HW-484 + LCD VCC only when each module supports 3.3 V.</text>
+<text x="60" y="1242" class="label">• GPIO34/35 are ADC1, input-only; suitable for analog readings.</text>
+<text x="60" y="1272" class="label">• HW-484 readings are raw sound response, not calibrated dB SPL.</text>
+<text x="60" y="1308" class="small" font-weight="750" fill="#9b4b20">Confirm module pin labels and 3V3 rating before power-up.</text>
+
+<rect x="900" y="1110" width="866" height="224" rx="16" fill="#fff4dd" stroke="#e2b852" stroke-width="1.5"/>
+<text x="926" y="1148" class="head">Critical compatibility checks</text>
+<text x="926" y="1182" class="label">• IR receiver OUT must be ≤3.3 V at ESP32 GPIO32/33.</text>
+<text x="926" y="1212" class="label">• LCD direct I²C shown only for a 3.3 V rated backpack.</text>
+<text x="926" y="1242" class="label">• Do not connect a 5 V I²C pull-up to GPIO21/22 directly.</text>
+<text x="926" y="1272" class="label">• Keep ESP32-DEV-PROTOTYPE-01 OFFLINE / UNCOMMISSIONED.</text>
+<text x="926" y="1308" class="small" font-weight="750" fill="#704b0b">Commission only after bench continuity and sensor checks pass.</text>
+</svg>
